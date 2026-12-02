@@ -997,12 +997,16 @@ fun TelaDetalhes(
                                     )
                             )
 
+                            val chavePosterDestino = remember(idRealBuscaApi, id) {
+                                val idChave = if (idRealBuscaApi > 0) idRealBuscaApi else id
+                                SharedPosterTransitionManager.obterChaveDestino(idChave)
+                            }
                             Card(
                                 modifier = Modifier
                                     .width(154.dp)
                                     .height(224.dp)
                                     .align(Alignment.Center)
-                                    .sharedPosterElement(if (idRealBuscaApi > 0) "poster_$idRealBuscaApi" else if (id > 0) "poster_$id" else ""),
+                                    .sharedPosterElement(chavePosterDestino),
                                 shape = RoundedCornerShape(16.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                 border = BorderStroke(

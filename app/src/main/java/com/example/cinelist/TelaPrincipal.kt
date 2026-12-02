@@ -220,10 +220,14 @@ fun HeroBannerDestaque(
             val plataformaFinal = itemTmdb.plataformaDetectada.ifBlank { if (tipoReal == "Série") "TV / Original" else "Cinema" }
             val jaNaLista = listaDeMidiasLocal.any { it.idTmdb != 0 && it.idTmdb == itemTmdb.idTmdb }
 
+            val chaveHero = SharedPosterTransitionManager.criarChaveUnica("hero", itemTmdb.idTmdb, pagina)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clickable { onTmdbItemClique(itemTmdb, tipoReal) }
+                    .clickable {
+                        SharedPosterTransitionManager.registrarOrigem(itemTmdb.idTmdb, chaveHero)
+                        onTmdbItemClique(itemTmdb, tipoReal)
+                    }
             ) {
                 val urlImagemBanner = itemTmdb.caminhoBackdrop?.takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/w1280$it" }
                     ?: itemTmdb.caminhoPoster?.takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/w780$it" }
@@ -234,7 +238,7 @@ fun HeroBannerDestaque(
                     contentDescription = itemTmdb.titulo,
                     modifier = Modifier
                         .fillMaxSize()
-                        .sharedPosterElement(if (itemTmdb.idTmdb > 0) "poster_${itemTmdb.idTmdb}" else ""),
+                        .sharedPosterElement(chaveHero),
                     contentScale = ContentScale.Crop
                 )
 
@@ -2674,11 +2678,15 @@ fun BannerOndePareiHorizontal(
 ) {
     val tituloExibicao = MidiaLocalizationManager.obterTituloLocalizado(midia)
     val capaExibicao = MidiaLocalizationManager.obterCapaLocalizada(midia)
+    val chaveOndeParei = SharedPosterTransitionManager.criarChaveUnica("onde_parei", midia.idTmdb, 0)
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clickable { onClick() },
+            .clickable {
+                SharedPosterTransitionManager.registrarOrigem(midia.idTmdb, chaveOndeParei)
+                onClick()
+            },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
@@ -2706,7 +2714,7 @@ fun BannerOndePareiHorizontal(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .sharedPosterElement(if (midia.idTmdb > 0) "poster_${midia.idTmdb}" else "")
+                            .sharedPosterElement(chaveOndeParei)
                     )
                 } else {
                     Text("SEM CAPA", fontSize = 9.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
@@ -2819,11 +2827,15 @@ fun CarrosselMinhaLista(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            itemsIndexed(lista, key = { index, mi -> "${mi.uuid.ifBlank { mi.id.toString() }}_$index" }) { _, mi ->
+            itemsIndexed(lista, key = { index, mi -> "${mi.uuid.ifBlank { mi.id.toString() }}_$index" }) { index, mi ->
+                val chavePoster = SharedPosterTransitionManager.criarChaveUnica("ml_$titulo", mi.idTmdb, index)
                 Box(modifier = Modifier.width(140.dp)) {
                     ItemMidiaCard(
                         midia = mi,
-                        onClick = { onItemClique(mi) },
+                        onClick = {
+                            SharedPosterTransitionManager.registrarOrigem(mi.idTmdb, chavePoster)
+                            onItemClique(mi)
+                        },
                         onIncrementarEpisodio = { onIncrementarEpisodio(mi) },
                         onDeletar = { onDeletar(mi) },
                         onAlternarStatusConcluido = { onAlternarStatusConcluido(mi) },
@@ -2833,7 +2845,8 @@ fun CarrosselMinhaLista(
                         onAdicionarRapido = null,
                         onAceitarPendente = {},
                         onRecusarPendente = {},
-                        onProcessarRecusado = {}
+                        onProcessarRecusado = {},
+                        chaveTransicaoPoster = chavePoster
                     )
                 }
             }
@@ -2864,14 +2877,28 @@ fun CarrosselSessao(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            itemsIndexed(listaTmdb, key = { index, item -> "${item.idTmdb}_$index" }) { _, item ->
+            itemsIndexed(listaTmdb, key = { index, item -> "${item.idTmdb}_$index" }) { index, item ->
                 val tipoReal = if (item.mediaType.equals("tv", ignoreCase = true) || item.ehSerie) "Série" else "Filme"
                 val plataformaFinal = item.plataformaDetectada.ifBlank { if (tipoReal == "Série") "TV / Original" else "Cinema" }
                 val midiaItem = Midia(idTmdb = item.idTmdb, titulo = item.titulo, tipo = tipoReal, status = StatusMidia.DESCOBRIR.valor, nota = 0, sinopse = item.sinopse, imagemCapa = if (!item.caminhoPoster.isNullOrBlank()) "https://image.tmdb.org/t/p/w500${item.caminhoPoster}" else "", genero = item.generoTexto, plataforma = plataformaFinal, favorito = false, listaCustomizada = "Geral", dataLancamento = item.dataLancamento.orEmpty())
                 val jaNaLista = listaDeMidiasLocal.any { it.idTmdb != 0 && it.idTmdb == item.idTmdb }
+                val chavePoster = SharedPosterTransitionManager.criarChaveUnica("desc_$titulo", item.idTmdb, index)
 
                 Box(modifier = Modifier.width(140.dp)) {
-                    ItemMidiaCard(midia = midiaItem, onClick = { onTmdbItemClique(item, tipoReal) }, jaAdicionado = jaNaLista, onAdicionarRapido = { onAdicionarClique(item.idTmdb, item.titulo, tipoReal, StatusMidia.QUERO_ASSISTIR.valor, 0, item.sinopse, if (!item.caminhoPoster.isNullOrBlank()) "https://image.tmdb.org/t/p/w500${item.caminhoPoster}" else "", item.generoTexto, plataformaFinal) }, modoListaHorizontal = false, onAceitarPendente = {}, onRecusarPendente = {}, onProcessarRecusado = {})
+                    ItemMidiaCard(
+                        midia = midiaItem,
+                        onClick = {
+                            SharedPosterTransitionManager.registrarOrigem(item.idTmdb, chavePoster)
+                            onTmdbItemClique(item, tipoReal)
+                        },
+                        jaAdicionado = jaNaLista,
+                        onAdicionarRapido = { onAdicionarClique(item.idTmdb, item.titulo, tipoReal, StatusMidia.QUERO_ASSISTIR.valor, 0, item.sinopse, if (!item.caminhoPoster.isNullOrBlank()) "https://image.tmdb.org/t/p/w500${item.caminhoPoster}" else "", item.generoTexto, plataformaFinal) },
+                        modoListaHorizontal = false,
+                        onAceitarPendente = {},
+                        onRecusarPendente = {},
+                        onProcessarRecusado = {},
+                        chaveTransicaoPoster = chavePoster
+                    )
                 }
             }
         }

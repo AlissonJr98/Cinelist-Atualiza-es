@@ -1,6 +1,6 @@
 {
-  "versaoCodigo": 142,
-  "versaoNome": "2.1.2",
-  "notas": "Links diretos ao compartilhar no WhatsApp (abre direto a midia no app CineList), validacao pela API para filmes/series nao lancados com exibicao de datas de estreia e trava de limite real de episodios no botao +1 Ep com alerta para nova temporada ou conclusao.",
-  "apkUrl": "https://github.com/AlissonJr98/Cinelist-Atualiza-es/releases/download/v2.1.2/CineList-v2.1.2.apk"
+  "versaoCodigo": 143,
+  "versaoNome": "2.1.3",
+  "notas": "Correcao de bug visual nas capas de midias favoritadas quando exibidas simultaneamente em multiplos carrosseis (ex: Favoritos e Quero Assistir).",
+  "apkUrl": "https://raw.githubusercontent.com/AlissonJr98/Cinelist-Atualiza-es/main/atualizacao/cinelist.apk"
 }

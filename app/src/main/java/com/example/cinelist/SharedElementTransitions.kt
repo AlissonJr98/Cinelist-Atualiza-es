@@ -9,11 +9,37 @@ import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
+import java.util.concurrent.ConcurrentHashMap
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 val LocalSharedTransitionScope = compositionLocalOf<SharedTransitionScope?> { null }
 
 val LocalNavAnimatedVisibilityScope = compositionLocalOf<AnimatedVisibilityScope?> { null }
+
+/**
+ * Garante chaves de SharedElement 100% únicas por seção/carrossel e índice,
+ * evitando colisão quando a mesma mídia aparece simultaneamente em múltiplos
+ * carrosséis (ex: "Meus Favoritos" + "Quero Assistir" ou "Onde parei" + "Continuar Assistindo").
+ */
+object SharedPosterTransitionManager {
+    private val ultimasChavesPorId = ConcurrentHashMap<Int, String>()
+
+    fun criarChaveUnica(escopo: String, idTmdb: Int, index: Int = 0): String {
+        if (escopo.isBlank() || idTmdb <= 0) return ""
+        return "poster_${escopo}_${idTmdb}_$index"
+    }
+
+    fun registrarOrigem(idTmdb: Int, chaveUnica: String) {
+        if (idTmdb > 0 && chaveUnica.isNotBlank()) {
+            ultimasChavesPorId[idTmdb] = chaveUnica
+        }
+    }
+
+    fun obterChaveDestino(idTmdb: Int): String {
+        if (idTmdb <= 0) return ""
+        return ultimasChavesPorId[idTmdb].orEmpty()
+    }
+}
 
 /**
  * Modificador para aplicar Shared Element Transition em pôsteres de filmes/séries.

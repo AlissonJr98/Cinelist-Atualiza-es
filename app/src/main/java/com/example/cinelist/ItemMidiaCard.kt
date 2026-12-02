@@ -86,7 +86,8 @@ fun ItemMidiaCard(
     modoListaHorizontal: Boolean = false,
     onAceitarPendente: (() -> Unit)? = null,
     onRecusarPendente: (() -> Unit)? = null,
-    onProcessarRecusado: ((Boolean) -> Unit)? = null
+    onProcessarRecusado: ((Boolean) -> Unit)? = null,
+    chaveTransicaoPoster: String = ""
 ) {
     if (modoListaHorizontal) {
         ItemMidiaCardHorizontalComSwipe(
@@ -100,7 +101,8 @@ fun ItemMidiaCard(
             onAdicionarRapido = onAdicionarRapido,
             onAceitarPendente = onAceitarPendente,
             onRecusarPendente = onRecusarPendente,
-            onProcessarRecusado = onProcessarRecusado
+            onProcessarRecusado = onProcessarRecusado,
+            chaveTransicaoPoster = chaveTransicaoPoster
         )
     } else {
         ConteudoItemMidiaCard(
@@ -114,7 +116,8 @@ fun ItemMidiaCard(
             onAdicionarRapido = onAdicionarRapido,
             onAceitarPendente = onAceitarPendente,
             onRecusarPendente = onRecusarPendente,
-            onProcessarRecusado = onProcessarRecusado
+            onProcessarRecusado = onProcessarRecusado,
+            chaveTransicaoPoster = chaveTransicaoPoster
         )
     }
 }
@@ -132,7 +135,8 @@ private fun ConteudoItemMidiaCard(
     onAdicionarRapido: (() -> Unit)? = null,
     onAceitarPendente: (() -> Unit)? = null,
     onRecusarPendente: (() -> Unit)? = null,
-    onProcessarRecusado: ((Boolean) -> Unit)? = null
+    onProcessarRecusado: ((Boolean) -> Unit)? = null,
+    chaveTransicaoPoster: String = ""
 ) {
     val ehPendente = midia.status == "Pendente"
     val ehRecusado = midia.status == "Recusado"
@@ -273,7 +277,7 @@ private fun ConteudoItemMidiaCard(
                             contentDescription = "Capa de $tituloExibicao",
                             modifier = Modifier
                                 .fillMaxSize()
-                                .sharedPosterElement(if (midia.idTmdb > 0) "poster_${midia.idTmdb}" else ""),
+                                .sharedPosterElement(chaveTransicaoPoster),
                             contentScale = ContentScale.Crop,
                             onSuccess = { state ->
                                 val drawable = state.result.drawable
@@ -759,7 +763,8 @@ private fun ItemMidiaCardHorizontalComSwipe(
     onAdicionarRapido: (() -> Unit)? = null,
     onAceitarPendente: (() -> Unit)? = null,
     onRecusarPendente: (() -> Unit)? = null,
-    onProcessarRecusado: ((Boolean) -> Unit)? = null
+    onProcessarRecusado: ((Boolean) -> Unit)? = null,
+    chaveTransicaoPoster: String = ""
 ) {
     if (onDeletar == null && onAlternarStatusConcluido == null) {
         ConteudoItemMidiaCardHorizontal(
@@ -771,7 +776,8 @@ private fun ItemMidiaCardHorizontalComSwipe(
             onAdicionarRapido = onAdicionarRapido,
             onAceitarPendente = onAceitarPendente,
             onRecusarPendente = onRecusarPendente,
-            onProcessarRecusado = onProcessarRecusado
+            onProcessarRecusado = onProcessarRecusado,
+            chaveTransicaoPoster = chaveTransicaoPoster
         )
     } else {
         val contexto = LocalContext.current
@@ -880,7 +886,8 @@ private fun ItemMidiaCardHorizontalComSwipe(
                 onAdicionarRapido = onAdicionarRapido,
                 onAceitarPendente = onAceitarPendente,
                 onRecusarPendente = onRecusarPendente,
-                onProcessarRecusado = onProcessarRecusado
+                onProcessarRecusado = onProcessarRecusado,
+                chaveTransicaoPoster = chaveTransicaoPoster
             )
         }
     }
@@ -896,7 +903,8 @@ private fun ConteudoItemMidiaCardHorizontal(
     onAdicionarRapido: (() -> Unit)? = null,
     onAceitarPendente: (() -> Unit)? = null,
     onRecusarPendente: (() -> Unit)? = null,
-    onProcessarRecusado: ((Boolean) -> Unit)? = null
+    onProcessarRecusado: ((Boolean) -> Unit)? = null,
+    chaveTransicaoPoster: String = ""
 ) {
     val ehPendente = midia.status == "Pendente"
     val ehRecusado = midia.status == "Recusado"
@@ -1002,7 +1010,7 @@ private fun ConteudoItemMidiaCardHorizontal(
                             contentDescription = "Capa de $tituloExibicao",
                             modifier = Modifier
                                 .fillMaxSize()
-                                .sharedPosterElement(if (midia.idTmdb > 0) "poster_${midia.idTmdb}" else ""),
+                                .sharedPosterElement(chaveTransicaoPoster),
                             contentScale = ContentScale.Crop,
                             onSuccess = { state ->
                                 val drawable = state.result.drawable
