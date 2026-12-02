@@ -837,6 +837,135 @@ fun TelaPrincipal(
         )
     }
 
+    var alertaFimTemporadaRapido by remember { mutableStateOf<ResultadoAvancoEpisodio?>(null) }
+
+    val acionarAvancoEpisodio: (Midia) -> Unit = { midiaAlvo ->
+        viewModel.incrementarEpisodioRapido(midiaAlvo) { resultado ->
+            when (resultado) {
+                is ResultadoAvancoEpisodio.Avancado -> {
+                    val totalTxt = resultado.totalEpisodiosTemporada?.let { "/$it" } ?: ""
+                    mostrarSucesso("T${resultado.temporada} • Ep. ${resultado.episodio}$totalTxt em \"${midiaAlvo.titulo}\"")
+                }
+                is ResultadoAvancoEpisodio.FimDeTemporada -> {
+                    alertaFimTemporadaRapido = resultado
+                }
+                is ResultadoAvancoEpisodio.UltimoEpisodioSerie -> {
+                    alertaFimTemporadaRapido = resultado
+                }
+                is ResultadoAvancoEpisodio.BloqueadoNaoLancado -> {
+                    mostrarSucesso(resultado.mensagem)
+                }
+                null -> Unit
+            }
+        }
+    }
+
+    alertaFimTemporadaRapido?.let { eventoFim ->
+        when (eventoFim) {
+            is ResultadoAvancoEpisodio.FimDeTemporada -> {
+                val titAlvo = MidiaLocalizationManager.obterTituloLocalizado(eventoFim.midia)
+                AlertDialog(
+                    onDismissRequest = { alertaFimTemporadaRapido = null },
+                    title = {
+                        Text(
+                            text = "🎉 ${"Fim da Temporada".t()} ${eventoFim.temporadaAtual}!",
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    text = {
+                        val msg = if (eventoFim.proximaTemporadaJaLancada) {
+                            "${"Você chegou ao último episódio".t()} (Ep. ${eventoFim.episodioFinal}) ${"da Temporada".t()} ${eventoFim.temporadaAtual} ${"de".t()} \"$titAlvo\". ${"Deseja avançar para a Temporada".t()} ${eventoFim.proximaTemporada}?"
+                        } else {
+                            val estreiaTxt = eventoFim.dataEstreiaProximaTemporada?.let { "${"Estreia prevista para".t()} $it." }
+                                ?: "Nova temporada ainda não lançada.".t()
+                            "${"Você chegou ao último episódio disponível".t()} (Ep. ${eventoFim.episodioFinal}) ${"da Temporada".t()} ${eventoFim.temporadaAtual} ${"de".t()} \"$titAlvo\". $estreiaTxt"
+                        }
+                        Text(msg)
+                    },
+                    confirmButton = {
+                        if (eventoFim.proximaTemporadaJaLancada) {
+                            Button(
+                                onClick = {
+                                    viewModel.definirProgressoEpisodio(eventoFim.midia.id, eventoFim.proximaTemporada, 1)
+                                    mostrarSucesso("${"Avançado para".t()} T${eventoFim.proximaTemporada} • Ep. 1 ${"de".t()} \"$titAlvo\" 🚀")
+                                    alertaFimTemporadaRapido = null
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                            ) {
+                                Text(
+                                    "${"Ir para Temporada".t()} ${eventoFim.proximaTemporada} 🚀",
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        } else {
+                            Button(onClick = { alertaFimTemporadaRapido = null }) {
+                                Text("Entendi".t(), fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    },
+                    dismissButton = {
+                        if (eventoFim.proximaTemporadaJaLancada) {
+                            TextButton(onClick = { alertaFimTemporadaRapido = null }) {
+                                Text("Agora não".t())
+                            }
+                        }
+                    }
+                )
+            }
+            is ResultadoAvancoEpisodio.UltimoEpisodioSerie -> {
+                val titAlvo = MidiaLocalizationManager.obterTituloLocalizado(eventoFim.midia)
+                AlertDialog(
+                    onDismissRequest = { alertaFimTemporadaRapido = null },
+                    title = {
+                        Text(
+                            text = "🏆 ${"Último Episódio da Série!".t()}",
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    text = {
+                        Text(
+                            "${"Você chegou ao último episódio".t()} (T${eventoFim.temporadaAtual} • Ep. ${eventoFim.episodioFinal}) ${"de".t()} \"$titAlvo\". ${"Deseja marcar a série como Concluída?".t()}"
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                val midiaAlvo = eventoFim.midia
+                                alertaFimTemporadaRapido = null
+                                viewModel.concluirMidia(midiaAlvo) { sucesso, mensagemErro ->
+                                    if (sucesso) {
+                                        mostrarSucesso("\"$titAlvo\" ${"concluída! 🏆".t()}")
+                                        if (isModoCompartilhado) {
+                                            viewModel.enviarMensagemParaSala(
+                                                texto = "💬 " + "Debate Pós-Filme".t() + ": \"$titAlvo\" " + "foi concluído! O que acharam do final?".t(),
+                                                tipoMensagem = "DEBATE",
+                                                mediaUrl = "${midiaAlvo.idTmdb}|||${midiaAlvo.titulo}|||${midiaAlvo.imagemCapa}"
+                                            )
+                                        }
+                                    } else {
+                                        mostrarSucesso(mensagemErro ?: "⏳ Este título ainda não foi lançado!".t())
+                                    }
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))
+                        ) {
+                            Text("Concluir Série 🏆".t(), color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { alertaFimTemporadaRapido = null }) {
+                            Text("Manter Assistindo".t())
+                        }
+                    }
+                )
+            }
+            else -> {
+                alertaFimTemporadaRapido = null
+            }
+        }
+    }
+
     if (midiaParaConcluir != null) {
         val midiaAlvo = midiaParaConcluir!!
         val estaConcluido = midiaAlvo.obterStatusEnum() == StatusMidia.CONCLUIDO
@@ -859,14 +988,19 @@ fun TelaPrincipal(
                                 viewModel.atualizar(midiaAlvo.copy(status = StatusMidia.ASSISTINDO.valor, dataConclusao = 0L, concluidoPor = ""))
                                 mostrarSucesso("\"$titAlvo\" ${"reaberta".t()}")
                             } else {
-                                viewModel.concluirMidia(midiaAlvo)
-                                mostrarSucesso("\"$titAlvo\" ${"concluída! 🎉".t()}")
-                                if (isModoCompartilhado) {
-                                    viewModel.enviarMensagemParaSala(
-                                        texto = "💬 " + "Debate Pós-Filme".t() + ": \"$titAlvo\" " + "foi concluído! O que acharam do final?".t(),
-                                        tipoMensagem = "DEBATE",
-                                        mediaUrl = "${midiaAlvo.idTmdb}|||${midiaAlvo.titulo}|||${midiaAlvo.imagemCapa}"
-                                    )
+                                viewModel.concluirMidia(midiaAlvo) { sucesso, mensagemErro ->
+                                    if (sucesso) {
+                                        mostrarSucesso("\"$titAlvo\" ${"concluída! 🎉".t()}")
+                                        if (isModoCompartilhado) {
+                                            viewModel.enviarMensagemParaSala(
+                                                texto = "💬 " + "Debate Pós-Filme".t() + ": \"$titAlvo\" " + "foi concluído! O que acharam do final?".t(),
+                                                tipoMensagem = "DEBATE",
+                                                mediaUrl = "${midiaAlvo.idTmdb}|||${midiaAlvo.titulo}|||${midiaAlvo.imagemCapa}"
+                                            )
+                                        }
+                                    } else {
+                                        mostrarSucesso(mensagemErro ?: "⏳ Este título ainda não foi lançado!".t())
+                                    }
                                 }
                             }
                             midiaParaConcluir = null
@@ -1831,28 +1965,25 @@ fun TelaPrincipal(
                                                             BannerOndePareiHorizontal(
                                                                 midia = ultimaSerie,
                                                                 onClick = { onItemClique(ultimaSerie) },
-                                                                onIncrementarEpisodio = {
-                                                                    viewModel.incrementarEpisodioRapido(ultimaSerie)
-                                                                    mostrarSucesso("Episódio avançado em \"${ultimaSerie.titulo}\"")
-                                                                }
+                                                                onIncrementarEpisodio = { acionarAvancoEpisodio(ultimaSerie) }
                                                             )
                                                         }
                                                     }
                                                 }
-                                                if (listaAssistindo.isNotEmpty()) { item { CarrosselMinhaLista("▶️ Continuar Assistindo".t(), listaAssistindo, onItemClique, onIncrementarEpisodio = { m -> viewModel.incrementarEpisodioRapido(m); mostrarSucesso("Episódio avançado em \"${m.titulo}\"") }, onDeletar = { midiaParaExcluir = it }, onAlternarStatusConcluido = { midiaParaConcluir = it }, onAlternarFavorito = { m -> viewModel.alternarFavorito(m); mostrarSucesso(if (m.favorito) "Removido dos favoritos" else "Adicionado aos favoritos ❤️") }) } }
-                                                if (listaFavoritos.isNotEmpty()) { item { CarrosselMinhaLista("❤️ Meus Favoritos".t(), listaFavoritos, onItemClique, onIncrementarEpisodio = { m -> viewModel.incrementarEpisodioRapido(m); mostrarSucesso("Episódio avançado em \"${m.titulo}\"") }, onDeletar = { midiaParaExcluir = it }, onAlternarStatusConcluido = { midiaParaConcluir = it }, onAlternarFavorito = { m -> viewModel.alternarFavorito(m); mostrarSucesso(if (m.favorito) "Removido dos favoritos" else "Adicionado aos favoritos ❤️") }) } }
-                                                if (listaQueroAssistir.isNotEmpty()) { item { CarrosselMinhaLista("👀 Quero Assistir".t(), listaQueroAssistir, onItemClique, onIncrementarEpisodio = { m -> viewModel.incrementarEpisodioRapido(m); mostrarSucesso("Episódio avançado em \"${m.titulo}\"") }, onDeletar = { midiaParaExcluir = it }, onAlternarStatusConcluido = { midiaParaConcluir = it }, onAlternarFavorito = { m -> viewModel.alternarFavorito(m); mostrarSucesso(if (m.favorito) "Removido dos favoritos" else "Adicionado aos favoritos ❤️") }) } }
-                                                if (listaConcluidos.isNotEmpty()) { item { CarrosselMinhaLista("✅ Concluídos".t(), listaConcluidos, onItemClique, onIncrementarEpisodio = { m -> viewModel.incrementarEpisodioRapido(m); mostrarSucesso("Episódio avançado em \"${m.titulo}\"") }, onDeletar = { midiaParaExcluir = it }, onAlternarStatusConcluido = { midiaParaConcluir = it }, onAlternarFavorito = { m -> viewModel.alternarFavorito(m); mostrarSucesso(if (m.favorito) "Removido dos favoritos" else "Adicionado aos favoritos ❤️") }) } }
+                                                if (listaAssistindo.isNotEmpty()) { item { CarrosselMinhaLista("▶️ Continuar Assistindo".t(), listaAssistindo, onItemClique, onIncrementarEpisodio = { m -> acionarAvancoEpisodio(m) }, onDeletar = { midiaParaExcluir = it }, onAlternarStatusConcluido = { midiaParaConcluir = it }, onAlternarFavorito = { m -> viewModel.alternarFavorito(m); mostrarSucesso(if (m.favorito) "Removido dos favoritos" else "Adicionado aos favoritos ❤️") }) } }
+                                                if (listaFavoritos.isNotEmpty()) { item { CarrosselMinhaLista("❤️ Meus Favoritos".t(), listaFavoritos, onItemClique, onIncrementarEpisodio = { m -> acionarAvancoEpisodio(m) }, onDeletar = { midiaParaExcluir = it }, onAlternarStatusConcluido = { midiaParaConcluir = it }, onAlternarFavorito = { m -> viewModel.alternarFavorito(m); mostrarSucesso(if (m.favorito) "Removido dos favoritos" else "Adicionado aos favoritos ❤️") }) } }
+                                                if (listaQueroAssistir.isNotEmpty()) { item { CarrosselMinhaLista("👀 Quero Assistir".t(), listaQueroAssistir, onItemClique, onIncrementarEpisodio = { m -> acionarAvancoEpisodio(m) }, onDeletar = { midiaParaExcluir = it }, onAlternarStatusConcluido = { midiaParaConcluir = it }, onAlternarFavorito = { m -> viewModel.alternarFavorito(m); mostrarSucesso(if (m.favorito) "Removido dos favoritos" else "Adicionado aos favoritos ❤️") }) } }
+                                                if (listaConcluidos.isNotEmpty()) { item { CarrosselMinhaLista("✅ Concluídos".t(), listaConcluidos, onItemClique, onIncrementarEpisodio = { m -> acionarAvancoEpisodio(m) }, onDeletar = { midiaParaExcluir = it }, onAlternarStatusConcluido = { midiaParaConcluir = it }, onAlternarFavorito = { m -> viewModel.alternarFavorito(m); mostrarSucesso(if (m.favorito) "Removido dos favoritos" else "Adicionado aos favoritos ❤️") }) } }
                                             }
                                         }
                                         1 -> {
                                             LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-                                                itemsIndexed(listaFiltrada, key = { index, mi -> "${mi.uuid.ifBlank { mi.id.toString() }}_$index" }) { _, mi -> ItemMidiaCard(midia = mi, onClick = { focusManager.clearFocus(); onItemClique(mi) }, onIncrementarEpisodio = { viewModel.incrementarEpisodioRapido(mi); mostrarSucesso("Episódio avançado em \"${mi.titulo}\"") }, onDeletar = { midiaParaExcluir = mi }, onAlternarStatusConcluido = { midiaParaConcluir = mi }, onAlternarFavorito = { viewModel.alternarFavorito(mi); mostrarSucesso(if (mi.favorito) "Removido dos favoritos" else "Adicionado aos favoritos ❤️") }, modoListaHorizontal = false, jaAdicionado = false, onAdicionarRapido = null, onAceitarPendente = { viewModel.aceitarMidiaPendente(mi, maxOf(2, membrosSala.size)) }, onRecusarPendente = { midiaParaRecusar = mi }, onProcessarRecusado = { quer -> viewModel.processarMidiaRecusadaPeloParceiro(mi, quer) }) }
+                                                itemsIndexed(listaFiltrada, key = { index, mi -> "${mi.uuid.ifBlank { mi.id.toString() }}_$index" }) { _, mi -> ItemMidiaCard(midia = mi, onClick = { focusManager.clearFocus(); onItemClique(mi) }, onIncrementarEpisodio = { acionarAvancoEpisodio(mi) }, onDeletar = { midiaParaExcluir = mi }, onAlternarStatusConcluido = { midiaParaConcluir = mi }, onAlternarFavorito = { viewModel.alternarFavorito(mi); mostrarSucesso(if (mi.favorito) "Removido dos favoritos" else "Adicionado aos favoritos ❤️") }, modoListaHorizontal = false, jaAdicionado = false, onAdicionarRapido = null, onAceitarPendente = { viewModel.aceitarMidiaPendente(mi, maxOf(2, membrosSala.size)) }, onRecusarPendente = { midiaParaRecusar = mi }, onProcessarRecusado = { quer -> viewModel.processarMidiaRecusadaPeloParceiro(mi, quer) }) }
                                             }
                                         }
                                         2 -> {
                                             LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp), contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                itemsIndexed(listaFiltrada, key = { index, mi -> "${mi.uuid.ifBlank { mi.id.toString() }}_$index" }) { _, mi -> ItemMidiaCard(midia = mi, onClick = { focusManager.clearFocus(); onItemClique(mi) }, onIncrementarEpisodio = { viewModel.incrementarEpisodioRapido(mi); mostrarSucesso("Episódio avançado em \"${mi.titulo}\"") }, onDeletar = { midiaParaExcluir = mi }, onAlternarStatusConcluido = { midiaParaConcluir = mi }, onAlternarFavorito = { viewModel.alternarFavorito(mi); mostrarSucesso(if (mi.favorito) "Removido dos favoritos" else "Adicionado aos favoritos ❤️") }, modoListaHorizontal = true, jaAdicionado = false, onAdicionarRapido = null, onAceitarPendente = { viewModel.aceitarMidiaPendente(mi, maxOf(2, membrosSala.size)) }, onRecusarPendente = { midiaParaRecusar = mi }, onProcessarRecusado = { quer -> viewModel.processarMidiaRecusadaPeloParceiro(mi, quer) }) }
+                                                itemsIndexed(listaFiltrada, key = { index, mi -> "${mi.uuid.ifBlank { mi.id.toString() }}_$index" }) { _, mi -> ItemMidiaCard(midia = mi, onClick = { focusManager.clearFocus(); onItemClique(mi) }, onIncrementarEpisodio = { acionarAvancoEpisodio(mi) }, onDeletar = { midiaParaExcluir = mi }, onAlternarStatusConcluido = { midiaParaConcluir = mi }, onAlternarFavorito = { viewModel.alternarFavorito(mi); mostrarSucesso(if (mi.favorito) "Removido dos favoritos" else "Adicionado aos favoritos ❤️") }, modoListaHorizontal = true, jaAdicionado = false, onAdicionarRapido = null, onAceitarPendente = { viewModel.aceitarMidiaPendente(mi, maxOf(2, membrosSala.size)) }, onRecusarPendente = { midiaParaRecusar = mi }, onProcessarRecusado = { quer -> viewModel.processarMidiaRecusadaPeloParceiro(mi, quer) }) }
                                             }
                                         }
                                     }
@@ -2209,7 +2340,7 @@ fun TelaPrincipal(
                                             if (item != null) {
                                                 val tipoReal = when { tipoPaginado != "Todos" -> tipoPaginado; item.mediaType.equals("tv", ignoreCase = true) -> "Série"; item.mediaType.equals("movie", ignoreCase = true) -> "Filme"; item.ehSerie -> "Série"; else -> "Filme" }
                                                 val plataformaFinal = if (item.plataformaDetectada.isNotBlank()) item.plataformaDetectada else if (tipoReal.equals("Filme", ignoreCase = true)) "Cinema" else "TV / Original"
-                                                val midiaItem = Midia(idTmdb = item.idTmdb, titulo = item.titulo, tipo = tipoReal, status = StatusMidia.DESCOBRIR.valor, nota = 0, sinopse = item.sinopse, imagemCapa = if (!item.caminhoPoster.isNullOrBlank()) "https://image.tmdb.org/t/p/w500${item.caminhoPoster}" else "", genero = item.generoTexto, plataforma = plataformaFinal, favorito = false, listaCustomizada = "Geral")
+                                                val midiaItem = Midia(idTmdb = item.idTmdb, titulo = item.titulo, tipo = tipoReal, status = StatusMidia.DESCOBRIR.valor, nota = 0, sinopse = item.sinopse, imagemCapa = if (!item.caminhoPoster.isNullOrBlank()) "https://image.tmdb.org/t/p/w500${item.caminhoPoster}" else "", genero = item.generoTexto, plataforma = plataformaFinal, favorito = false, listaCustomizada = "Geral", dataLancamento = item.dataLancamento.orEmpty())
                                                 val jaNaLista = listaDeMidias.any { it.idTmdb != 0 && it.idTmdb == item.idTmdb }
                                                 ItemMidiaCard(midia = midiaItem, onClick = { focusManager.clearFocus(); onTmdbItemClique(item, tipoReal) }, jaAdicionado = jaNaLista, onAdicionarRapido = { onAdicionarClique(item.idTmdb, item.titulo, tipoReal, StatusMidia.QUERO_ASSISTIR.valor, 0, item.sinopse, if (!item.caminhoPoster.isNullOrBlank()) "https://image.tmdb.org/t/p/w500${item.caminhoPoster}" else "", item.generoTexto, plataformaFinal) }, modoListaHorizontal = true)
                                             }
@@ -2260,7 +2391,7 @@ fun TelaPrincipal(
                                             if (item != null) {
                                                 val tipoReal = when { tipoPaginado != "Todos" -> tipoPaginado; item.mediaType.equals("tv", ignoreCase = true) -> "Série"; item.mediaType.equals("movie", ignoreCase = true) -> "Filme"; item.ehSerie -> "Série"; else -> "Filme" }
                                                 val plataformaFinal = if (item.plataformaDetectada.isNotBlank()) item.plataformaDetectada else if (tipoReal.equals("Filme", ignoreCase = true)) "Cinema" else "TV / Original"
-                                                val midiaItem = Midia(idTmdb = item.idTmdb, titulo = item.titulo, tipo = tipoReal, status = StatusMidia.DESCOBRIR.valor, nota = 0, sinopse = item.sinopse, imagemCapa = if (!item.caminhoPoster.isNullOrBlank()) "https://image.tmdb.org/t/p/w500${item.caminhoPoster}" else "", genero = item.generoTexto, plataforma = plataformaFinal, favorito = false, listaCustomizada = "Geral")
+                                                val midiaItem = Midia(idTmdb = item.idTmdb, titulo = item.titulo, tipo = tipoReal, status = StatusMidia.DESCOBRIR.valor, nota = 0, sinopse = item.sinopse, imagemCapa = if (!item.caminhoPoster.isNullOrBlank()) "https://image.tmdb.org/t/p/w500${item.caminhoPoster}" else "", genero = item.generoTexto, plataforma = plataformaFinal, favorito = false, listaCustomizada = "Geral", dataLancamento = item.dataLancamento.orEmpty())
                                                 val jaNaLista = listaDeMidias.any { it.idTmdb != 0 && it.idTmdb == item.idTmdb }
                                                 ItemMidiaCard(midia = midiaItem, onClick = { focusManager.clearFocus(); onTmdbItemClique(item, tipoReal) }, jaAdicionado = jaNaLista, onAdicionarRapido = { onAdicionarClique(item.idTmdb, item.titulo, tipoReal, StatusMidia.QUERO_ASSISTIR.valor, 0, item.sinopse, if (!item.caminhoPoster.isNullOrBlank()) "https://image.tmdb.org/t/p/w500${item.caminhoPoster}" else "", item.generoTexto, plataformaFinal) }, modoListaHorizontal = false)
                                             }
@@ -2736,7 +2867,7 @@ fun CarrosselSessao(
             itemsIndexed(listaTmdb, key = { index, item -> "${item.idTmdb}_$index" }) { _, item ->
                 val tipoReal = if (item.mediaType.equals("tv", ignoreCase = true) || item.ehSerie) "Série" else "Filme"
                 val plataformaFinal = item.plataformaDetectada.ifBlank { if (tipoReal == "Série") "TV / Original" else "Cinema" }
-                val midiaItem = Midia(idTmdb = item.idTmdb, titulo = item.titulo, tipo = tipoReal, status = StatusMidia.DESCOBRIR.valor, nota = 0, sinopse = item.sinopse, imagemCapa = if (!item.caminhoPoster.isNullOrBlank()) "https://image.tmdb.org/t/p/w500${item.caminhoPoster}" else "", genero = item.generoTexto, plataforma = plataformaFinal, favorito = false, listaCustomizada = "Geral")
+                val midiaItem = Midia(idTmdb = item.idTmdb, titulo = item.titulo, tipo = tipoReal, status = StatusMidia.DESCOBRIR.valor, nota = 0, sinopse = item.sinopse, imagemCapa = if (!item.caminhoPoster.isNullOrBlank()) "https://image.tmdb.org/t/p/w500${item.caminhoPoster}" else "", genero = item.generoTexto, plataforma = plataformaFinal, favorito = false, listaCustomizada = "Geral", dataLancamento = item.dataLancamento.orEmpty())
                 val jaNaLista = listaDeMidiasLocal.any { it.idTmdb != 0 && it.idTmdb == item.idTmdb }
 
                 Box(modifier = Modifier.width(140.dp)) {

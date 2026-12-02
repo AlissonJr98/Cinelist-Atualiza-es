@@ -2217,33 +2217,75 @@ firestore.collection("usuarios").document(meuUid)
 
 fun atualizar(midia: Midia) { viewModelScope.launch { repository.atualizar(midia) } }
 
-fun concluirMidia(midia: Midia) {
+fun concluirMidia(midia: Midia, onResultado: ((Boolean, String?) -> Unit)? = null) {
 
 viewModelScope.launch {
+    var dataLancamentoAtualizada = midia.dataLancamento
 
-val usuarioLogado = FirebaseAuth.getInstance().currentUser
+    if (midia.idTmdb > 0) {
+        val detalhesApiValidacao = withContext(Dispatchers.IO) {
+            runCatching {
+                val idiomaApi = RetrofitClient.idiomaAtual
+                if (midia.ehSerieOuAnime) {
+                    RetrofitClient.apiService.obterDetalhesSerieOuAnime(idSerie = midia.idTmdb, idioma = idiomaApi)
+                } else {
+                    RetrofitClient.apiService.obterDetalhesFilme(idFilme = midia.idTmdb, idioma = idiomaApi)
+                }
+            }.getOrNull()
+        }
 
-val nomeUsuario = usuarioLogado?.displayName?.takeIf { it.isNotBlank() } ?: usuarioLogado?.email ?: "Parceiro(a)"
+        val statusLancamento = LancamentoMidiaHelper.avaliarLancamento(
+            detalhesApi = detalhesApiValidacao,
+            dataLancamentoFallback = midia.dataLancamento
+        )
 
-val nomeAExibir = nomeUsuario.substringBefore("@")
+        val novaDataIso = detalhesApiValidacao?.dataLancamento?.takeIf { it.isNotBlank() }
+        if (!novaDataIso.isNullOrBlank() && novaDataIso != midia.dataLancamento) {
+            dataLancamentoAtualizada = novaDataIso
+        }
 
-val midiaConcluida = midia.copy(
+        if (!statusLancamento.lancado) {
+            if (dataLancamentoAtualizada != midia.dataLancamento) {
+                repository.atualizar(midia.copy(dataLancamento = dataLancamentoAtualizada))
+            }
+            val msgBloqueio = "⏳ Título ainda não lançado! ${LancamentoMidiaHelper.textoAvisoEstreia(statusLancamento)}"
+            onResultado?.invoke(false, msgBloqueio)
+            return@launch
+        }
+    } else if (LancamentoMidiaHelper.ehDataFutura(midia.dataLancamento)) {
+        val statusLocal = LancamentoMidiaHelper.avaliarLancamento(null, midia.dataLancamento)
+        val msgBloqueio = "⏳ Título ainda não lançado! ${LancamentoMidiaHelper.textoAvisoEstreia(statusLocal)}"
+        onResultado?.invoke(false, msgBloqueio)
+        return@launch
+    }
 
-status = "Concluído",
+    val usuarioLogado = FirebaseAuth.getInstance().currentUser
 
-jaEncerrou = true,
+    val nomeUsuario = usuarioLogado?.displayName?.takeIf { it.isNotBlank() } ?: usuarioLogado?.email ?: "Parceiro(a)"
 
-dataConclusao = System.currentTimeMillis(),
+    val nomeAExibir = nomeUsuario.substringBefore("@")
 
-concluidoPor = if (midia.isCasal) nomeAExibir else ""
+    val midiaConcluida = midia.copy(
 
-)
+        status = "Concluído",
 
-repository.atualizar(midiaConcluida)
+        jaEncerrou = true,
 
-if (midia.isCasal && midia.casalId.isNotBlank()) {
-    repository.limparAssistindoAgora(midia.casalId)
-}
+        dataConclusao = System.currentTimeMillis(),
+
+        concluidoPor = if (midia.isCasal) nomeAExibir else "",
+
+        dataLancamento = dataLancamentoAtualizada
+
+    )
+
+    repository.atualizar(midiaConcluida)
+
+    if (midia.isCasal && midia.casalId.isNotBlank()) {
+        repository.limparAssistindoAgora(midia.casalId)
+    }
+
+    onResultado?.invoke(true, null)
 
 }
 
@@ -2617,12 +2659,17 @@ viewModelScope.launch { novasMidias.forEach { repository.inserir(it.copy(id = 0)
 
 }
 
-fun incrementarEpisodioRapido(midia: Midia) {
+fun incrementarEpisodioRapido(
+    midia: Midia,
+    onResultado: ((ResultadoAvancoEpisodio?) -> Unit)? = null
+) {
     viewModelScope.launch {
         try {
-            repository.incrementarEpisodio(midia.id)
+            val resultado = repository.incrementarEpisodioComLimite(midia.id)
+            onResultado?.invoke(resultado)
         } catch (e: Exception) {
             e.printStackTrace()
+            onResultado?.invoke(null)
         }
     }
 }

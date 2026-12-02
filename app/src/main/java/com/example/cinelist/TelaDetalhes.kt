@@ -405,6 +405,14 @@ fun TelaDetalhes(
         t == "novela" || t == "dorama" || t == "tv"
     }
 
+    val statusLancamentoApi = remember(detalhesApi, midiaSalva?.dataLancamento) {
+        LancamentoMidiaHelper.avaliarLancamento(
+            detalhesApi = detalhesApi,
+            dataLancamentoFallback = midiaSalva?.dataLancamento
+        )
+    }
+    val midiaJaLancada = statusLancamentoApi.lancado
+
     LaunchedEffect(midiaSalva) {
         if (midiaSalva != null) {
             nota = midiaSalva.nota
@@ -427,18 +435,26 @@ fun TelaDetalhes(
         if (d != null && d.id > 0 && d.titulo.isNotBlank()) {
             MidiaLocalizationManager.salvarNoCache(d.id, d.titulo, d.caminhoPoster.orEmpty())
 
-            // Sincroniza automaticamente alterações da série com dados atualizados da API TMDB
+            // Sincroniza automaticamente alterações com dados atualizados da API TMDB (inclusive data de estreia)
             val atual = midiaSalva
-            if (atual != null && atual.ehSerieOuAnime) {
+            if (atual != null) {
                 var precisaAtualizar = false
                 var atualizado = atual
 
-                val novasTemporadasDisponiveis = d.totalTemporadasReais > atual.temporadaAtual
-                val statusRetornando = d.statusSerieApi.equals("Returning Series", ignoreCase = true) || d.emProducao == true
-
-                if (atual.jaEncerrou && (novasTemporadasDisponiveis || statusRetornando)) {
-                    atualizado = atualizado.copy(jaEncerrou = false)
+                val dataApi = d.dataLancamento?.takeIf { it.isNotBlank() }
+                if (!dataApi.isNullOrBlank() && atual.dataLancamento != dataApi) {
+                    atualizado = atualizado.copy(dataLancamento = dataApi)
                     precisaAtualizar = true
+                }
+
+                if (atual.ehSerieOuAnime) {
+                    val novasTemporadasDisponiveis = d.totalTemporadasReais > atual.temporadaAtual
+                    val statusRetornando = d.statusSerieApi.equals("Returning Series", ignoreCase = true) || d.emProducao == true
+
+                    if (atual.jaEncerrou && (novasTemporadasDisponiveis || statusRetornando)) {
+                        atualizado = atualizado.copy(jaEncerrou = false)
+                        precisaAtualizar = true
+                    }
                 }
 
                 if (atual.imagemCapa.isBlank() && !d.caminhoPoster.isNullOrBlank()) {
@@ -608,10 +624,11 @@ fun TelaDetalhes(
             else (if (midiaSalva != null && midiaSalva.comentarioPessoal.isNotBlank()) midiaSalva.comentarioPessoal else "")
 
         DadosCompartilhamentoMidia(
-            idTmdb = midiaSalva?.idTmdb ?: detalhesApi?.id ?: idRealBuscaApi,
+            idTmdb = midiaSalva?.idTmdb?.takeIf { it > 0 } ?: detalhesApi?.id?.takeIf { it > 0 } ?: idRealBuscaApi,
             titulo = tituloDinamico,
             tituloOriginal = detalhesApi?.tituloOriginal ?: "",
             tipo = if (ehSerieOuAnime) "Série".t() else "Filme".t(),
+            ehSerie = ehSerieOuAnime,
             ano = anoFinal,
             generos = GeneroLocalizationHelper.formatarGeneros(generosFinal, I18n.idiomaAtivo),
             nota = if (nota > 0) nota else (detalhesApi?.mediaVotos?.toInt() ?: midiaSalva?.nota ?: 0),
@@ -1092,7 +1109,9 @@ fun TelaDetalhes(
                                     horizontalArrangement = Arrangement.SpaceAround,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    val ano = detalhesApi?.anoLancamento ?: "..."
+                                    val dataEstreiaTexto = statusLancamentoApi.dataFormatada
+                                        ?: detalhesApi?.anoLancamento?.takeIf { it != "N/A" }
+                                        ?: "A definir".t()
                                     val duracaoTexto = if (ehSerieOuAnime) {
                                         "~$duracaoPadraoMin min/ep"
                                     } else {
@@ -1101,8 +1120,13 @@ fun TelaDetalhes(
                                     val notaPublico = if (detalhesApi != null) String.format(java.util.Locale.US, "%.1f ★", detalhesApi?.notaCritica ?: 0.0) else "..."
 
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text("Lançamento".t(), color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
-                                        Text(ano, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                        Text("Estreia".t(), color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
+                                        Text(
+                                            text = dataEstreiaTexto,
+                                            color = if (!midiaJaLancada) Color(0xFFFFB74D) else MaterialTheme.colorScheme.onSurface,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     }
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text("Duração Real".t(), color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
@@ -1130,6 +1154,35 @@ fun TelaDetalhes(
                                                 )
                                             }
                                         }
+                                    }
+                                }
+                            }
+
+                            if (!midiaJaLancada) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Surface(
+                                    color = Color(0xFFF59E0B).copy(alpha = 0.16f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.55f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.CalendarMonth,
+                                            contentDescription = null,
+                                            tint = Color(0xFFFFB74D),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = "🗓️ ${LancamentoMidiaHelper.textoAvisoEstreia(statusLancamentoApi)}",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFFFFD54F)
+                                        )
                                     }
                                 }
                             }
@@ -1533,6 +1586,7 @@ fun TelaDetalhes(
                                             plataforma = streamingPrincipal,
                                             favorito = ehFavorito,
                                             listaCustomizada = "Geral",
+                                            dataLancamento = detalhesApi?.dataLancamento.orEmpty(),
                                             isCasal = isModoCasal,
                                             casalId = casalIdAtivo
                                         )
@@ -2660,6 +2714,17 @@ fun TelaDetalhes(
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     val infoTemporadaAtiva = detalhesApi?.temporadas?.firstOrNull { it.numeroTemporada == abaTemporadaVisualizada }
+                                                    val temporadaAtualJaLancada = remember(detalhesApi, infoTemporadaAtiva, episodiosTmdb) {
+                                                        LancamentoMidiaHelper.temporadaJaLancada(
+                                                            detalhesApi = detalhesApi,
+                                                            temporada = infoTemporadaAtiva,
+                                                            episodiosTemporada = episodiosTmdb
+                                                        )
+                                                    }
+                                                    val dataEstreiaTempTexto = remember(infoTemporadaAtiva?.dataExibicao, statusLancamentoApi.dataFormatada) {
+                                                        LancamentoMidiaHelper.formatarDataEstreia(infoTemporadaAtiva?.dataExibicao)
+                                                            ?: statusLancamentoApi.dataFormatada
+                                                    }
                                                     val rotuloTempAtiva = when {
                                                         infoTemporadaAtiva != null && infoTemporadaAtiva.nome.isNotBlank() &&
                                                         !infoTemporadaAtiva.nome.equals("Season $abaTemporadaVisualizada", ignoreCase = true) &&
@@ -2669,14 +2734,25 @@ fun TelaDetalhes(
                                                         else -> "T$abaTemporadaVisualizada"
                                                     }
 
-                                                    Text(
-                                                        text = "${"Progresso".t()} $rotuloTempAtiva: $epsAssistidosNestaTemporada/$totalEpsNestaTemporada ${"eps".t()} (${(percentualTemporada * 100).toInt()}%)",
-                                                        fontSize = 11.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = MaterialTheme.colorScheme.primary
-                                                    )
+                                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                                        Text(
+                                                            text = "${"Progresso".t()} $rotuloTempAtiva: $epsAssistidosNestaTemporada/$totalEpsNestaTemporada ${"eps".t()} (${(percentualTemporada * 100).toInt()}%)",
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = MaterialTheme.colorScheme.primary
+                                                        )
+                                                        if (!dataEstreiaTempTexto.isNullOrBlank()) {
+                                                            Text(
+                                                                text = "📅 ${"Estreia:".t()} $dataEstreiaTempTexto",
+                                                                fontSize = 10.sp,
+                                                                color = if (!temporadaAtualJaLancada) Color(0xFFFFB74D) else MaterialTheme.colorScheme.secondary,
+                                                                fontWeight = if (!temporadaAtualJaLancada) FontWeight.Bold else FontWeight.Normal
+                                                            )
+                                                        }
+                                                    }
 
                                                     val proximaTempExiste = (abaTemporadaVisualizada < totalTempDisponiveis)
+                                                    if (temporadaAtualJaLancada) {
                                                     Surface(
                                                         onClick = {
                                                             val usuarioLogado = FirebaseAuth.getInstance().currentUser
@@ -2801,6 +2877,21 @@ fun TelaDetalhes(
                                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                                         )
                                                     }
+                                                    } else {
+                                                        Surface(
+                                                            shape = RoundedCornerShape(6.dp),
+                                                            color = Color(0xFFF59E0B).copy(alpha = 0.16f),
+                                                            border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.6f))
+                                                        ) {
+                                                            Text(
+                                                                text = if (!dataEstreiaTempTexto.isNullOrBlank()) "🗓️ $dataEstreiaTempTexto" else "🗓️ Em breve".t(),
+                                                                fontSize = 10.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = Color(0xFFFFB74D),
+                                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                            )
+                                                        }
+                                                    }
                                                 }
 
                                                 LinearProgressIndicator(
@@ -2880,14 +2971,25 @@ fun TelaDetalhes(
                                                 episodiosTmdb.forEach { epItem ->
                                                     val ehFiller = ehAnime && conjuntoFillers.contains(epItem.numeroEpisodio)
                                                     if (!ocultarFillers || !ehFiller) {
-                                                    val jaAssistido = (abaTemporadaVisualizada < temporadaAtual) ||
-                                                            (abaTemporadaVisualizada == temporadaAtual && epItem.numeroEpisodio <= episodioAtual)
-                                                    val ehOAtual = (abaTemporadaVisualizada == temporadaAtual && epItem.numeroEpisodio == episodioAtual)
+                                                    val epJaLancado = LancamentoMidiaHelper.episodioJaLancado(epItem) && midiaJaLancada
+                                                    val dataEpFormatada = LancamentoMidiaHelper.formatarDataEstreia(epItem.dataExibicao)
+                                                    val jaAssistido = epJaLancado && ((abaTemporadaVisualizada < temporadaAtual) ||
+                                                            (abaTemporadaVisualizada == temporadaAtual && epItem.numeroEpisodio <= episodioAtual))
+                                                    val ehOAtual = epJaLancado && (abaTemporadaVisualizada == temporadaAtual && epItem.numeroEpisodio == episodioAtual)
 
                                                     Card(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
                                                             .clickable {
+                                                                if (!epJaLancado) {
+                                                                    val aviso = if (!dataEpFormatada.isNullOrBlank()) {
+                                                                        "⏳ Episódio ainda não lançado! Estreia em $dataEpFormatada"
+                                                                    } else {
+                                                                        "⏳ Episódio ainda não lançado!"
+                                                                    }
+                                                                    Toast.makeText(contexto, aviso, Toast.LENGTH_SHORT).show()
+                                                                    return@clickable
+                                                                }
                                                                 temporadaAtual = abaTemporadaVisualizada
                                                                 episodioAtual = epItem.numeroEpisodio
                                                                 CineHaptics.click(contexto)
@@ -2899,7 +3001,7 @@ fun TelaDetalhes(
                                                                 }
 
                                                                 val ultimoEpisodioDaLista = episodiosTmdb.maxOfOrNull { it.numeroEpisodio } ?: epItem.numeroEpisodio
-                                                                if (epItem.numeroEpisodio >= ultimoEpisodioDaLista) {
+                                                                if (epItem.numeroEpisodio >= ultimoEpisodioDaLista && midiaJaLancada) {
                                                                     temporadaConcluidaAlvo = abaTemporadaVisualizada
                                                                     proximaTemporadaExiste = (temporadaConcluidaAlvo < totalTempDisponiveis)
                                                                     mostrarDialogFimTemporada = true
@@ -2960,6 +3062,14 @@ fun TelaDetalhes(
                                                                     }
                                                                 }
 
+                                                                if (!dataEpFormatada.isNullOrBlank()) {
+                                                                    Text(
+                                                                        text = if (epJaLancado) "📅 $dataEpFormatada" else "🗓️ ${"Estreia em".t()} $dataEpFormatada",
+                                                                        fontSize = 10.sp,
+                                                                        fontWeight = if (epJaLancado) FontWeight.Normal else FontWeight.Bold,
+                                                                        color = if (epJaLancado) MaterialTheme.colorScheme.secondary else Color(0xFFFFB74D)
+                                                                    )
+                                                                }
                                                                 if (ehFiller) {
                                                                     Text(
                                                                         text = "⚠️ ${"Episódio paralelo (filler), não interfere na história principal do mangá.".t()}",
@@ -3337,8 +3447,20 @@ fun TelaDetalhes(
                                 Spacer(modifier = Modifier.height(20.dp))
 
                                 Text(text = "Status Atual da Mídia:".t(), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                                val opcoesStatusDisponiveis = remember(midiaJaLancada) {
+                                    if (midiaJaLancada) {
+                                        listOf(StatusMidia.QUERO_ASSISTIR, StatusMidia.ASSISTINDO, StatusMidia.CONCLUIDO)
+                                    } else {
+                                        listOf(StatusMidia.QUERO_ASSISTIR)
+                                    }
+                                }
+                                LaunchedEffect(midiaJaLancada) {
+                                    if (!midiaJaLancada && (statusAtual == StatusMidia.CONCLUIDO || statusAtual == StatusMidia.ASSISTINDO)) {
+                                        statusAtual = StatusMidia.QUERO_ASSISTIR
+                                    }
+                                }
                                 Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    listOf(StatusMidia.QUERO_ASSISTIR, StatusMidia.ASSISTINDO, StatusMidia.CONCLUIDO).forEach { sEnum ->
+                                    opcoesStatusDisponiveis.forEach { sEnum ->
                                         FilterChip(
                                             selected = (statusAtual == sEnum),
                                             onClick = {
@@ -3356,6 +3478,14 @@ fun TelaDetalhes(
                                             )
                                         )
                                     }
+                                }
+                                if (!midiaJaLancada) {
+                                    Text(
+                                        text = "🗓️ ${LancamentoMidiaHelper.textoAvisoEstreia(statusLancamentoApi)} • ${"Disponível para concluir após a estreia.".t()}",
+                                        fontSize = 11.sp,
+                                        color = Color(0xFFFFB74D),
+                                        fontWeight = FontWeight.Medium
+                                    )
                                 }
                             }
 
@@ -3398,8 +3528,13 @@ fun TelaDetalhes(
                                             ?: provedoresStreaming.firstOrNull()?.nomeProvedor
                                             ?: midiaSalva.plataforma
 
-                                        val concluido = statusAtual == StatusMidia.CONCLUIDO
-                                        val querAssistir = statusAtual == StatusMidia.QUERO_ASSISTIR
+                                        val statusEfetivoSalvar = if (!midiaJaLancada && (statusAtual == StatusMidia.CONCLUIDO || statusAtual == StatusMidia.ASSISTINDO)) {
+                                            StatusMidia.QUERO_ASSISTIR
+                                        } else {
+                                            statusAtual
+                                        }
+                                        val concluido = statusEfetivoSalvar == StatusMidia.CONCLUIDO
+                                        val querAssistir = statusEfetivoSalvar == StatusMidia.QUERO_ASSISTIR
 
                                         val usuarioLogado = FirebaseAuth.getInstance().currentUser
                                         val nomeConclusao = (usuarioLogado?.displayName?.takeIf { it.isNotBlank() } ?: usuarioLogado?.email ?: "Usuário").substringBefore("@")
@@ -3415,13 +3550,14 @@ fun TelaDetalhes(
                                             temporadaAtual = temporadaAtual,
                                             episodioAtual = episodioAtual,
                                             jaEncerrou = concluido,
-                                            status = statusAtual.valor,
+                                            status = statusEfetivoSalvar.valor,
                                             dataConclusao = dataConclusaoFinal,
                                             concluidoPor = if (concluido && isModoCasal) nomeConclusao else if (!concluido) "" else midiaSalva.concluidoPor,
                                             sinopse = sinopse,
                                             favorito = ehFavorito,
                                             listaCustomizada = listaCustomizada.ifBlank { "Geral" },
                                             plataforma = streamingAtualizado,
+                                            dataLancamento = statusLancamentoApi.dataIso ?: midiaSalva.dataLancamento,
                                             isCasal = isModoCasal,
                                             casalId = casalIdAtivo,
                                             comentarioPessoal = comentarioPessoalInput,

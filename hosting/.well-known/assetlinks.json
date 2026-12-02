@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.example.cinelist",
+      "sha256_cert_fingerprints": [
+        "61:AB:86:D7:3C:31:47:01:38:2E:3E:ED:C6:2E:9A:A1:CB:24:16:42:6F:11:F9:2D:1C:E4:F5:81:41:AF:A4:3C"
+      ]
+    }
+  }
+]

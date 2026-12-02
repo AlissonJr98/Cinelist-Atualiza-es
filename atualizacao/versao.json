@@ -1,6 +1,6 @@
 {
-  "versaoCodigo": 141,
-  "versaoNome": "2.1.1",
-  "notas": "Adicionada Busca por Voz nativa na barra de pesquisa e Filtros Inteligentes de Tempo Disponivel (duracao rapida < 90 min, 90-120 min e longos > 2h).",
-  "apkUrl": "https://github.com/AlissonJr98/Cinelist-Atualiza-es/releases/download/v2.1.1/CineList-v2.1.1.apk"
+  "versaoCodigo": 142,
+  "versaoNome": "2.1.2",
+  "notas": "Links diretos ao compartilhar no WhatsApp (abre direto a midia no app CineList), validacao pela API para filmes/series nao lancados com exibicao de datas de estreia e trava de limite real de episodios no botao +1 Ep com alerta para nova temporada ou conclusao.",
+  "apkUrl": "https://raw.githubusercontent.com/AlissonJr98/Cinelist-Atualiza-es/main/atualizacao/cinelist.apk"
 }

@@ -378,20 +378,66 @@ class MidiaRepository @Inject constructor(
         sincronizarItemIndividualFirestore(midiaMaisRecente)
     }
 
-    suspend fun incrementarEpisodio(idMidia: Int) = withContext(Dispatchers.IO) {
+    // Cache em memória dos detalhes das séries para validação instantânea no botão +1 Ep (TTL 15 min)
+    private val cacheDetalhesSerieTmdb = java.util.concurrent.ConcurrentHashMap<Int, Pair<Long, TmdbDetalhesEstendidos>>()
+
+    private suspend fun obterDetalhesSerieComCache(idTmdb: Int): TmdbDetalhesEstendidos? {
+        if (idTmdb <= 0) return null
+        val agora = System.currentTimeMillis()
+        val emCache = cacheDetalhesSerieTmdb[idTmdb]
+        if (emCache != null && (agora - emCache.first) < 15 * 60 * 1000L) {
+            return emCache.second
+        }
+        val detalhes = runCatching {
+            RetrofitClient.apiService.obterDetalhesSerieOuAnime(
+                idSerie = idTmdb,
+                idioma = RetrofitClient.idiomaAtual
+            )
+        }.getOrNull()
+        if (detalhes != null) {
+            cacheDetalhesSerieTmdb[idTmdb] = agora to detalhes
+        }
+        return detalhes
+    }
+
+    suspend fun incrementarEpisodioComLimite(idMidia: Int): ResultadoAvancoEpisodio? = withContext(Dispatchers.IO) {
         mutexProgressoEpisodio.withLock {
             try {
-                midiaDao.incrementarEpisodio(idMidia)
-                val midiaAtualizada = midiaDao.buscarPorId(idMidia)?.copy(atualizadoEm = System.currentTimeMillis())
-                if (midiaAtualizada != null) {
-                    midiaDao.atualizarMidia(midiaAtualizada)
-                    sincronizarItemIndividualFirestore(midiaAtualizada)
+                val midiaAtual = midiaDao.buscarPorId(idMidia) ?: return@withLock null
+                val detalhesApi = if (midiaAtual.idTmdb > 0) {
+                    obterDetalhesSerieComCache(midiaAtual.idTmdb)
+                } else null
+
+                val decisao = ProgressoTemporadaHelper.avaliarAvancoEpisodio(
+                    midia = midiaAtual,
+                    detalhesApi = detalhesApi
+                )
+
+                val novoEp = decisao.novoEpisodioParaSalvar
+                if (novoEp != null) {
+                    midiaDao.atualizarProgressoEpisodio(idMidia, midiaAtual.temporadaAtual.coerceAtLeast(1), novoEp)
+                    val novaDataLanc = detalhesApi?.dataLancamento?.takeIf { it.isNotBlank() } ?: midiaAtual.dataLancamento
+                    val midiaAtualizada = midiaDao.buscarPorId(idMidia)?.copy(
+                        dataLancamento = novaDataLanc,
+                        atualizadoEm = System.currentTimeMillis()
+                    )
+                    if (midiaAtualizada != null) {
+                        midiaDao.atualizarMidia(midiaAtualizada)
+                        sincronizarItemIndividualFirestore(midiaAtualizada)
+                    }
+                    CineListWidget.forcarAtualizacaoWidgets(context)
                 }
-                CineListWidget.forcarAtualizacaoWidgets(context)
+
+                decisao.resultado
             } catch (e: Exception) {
                 e.printStackTrace()
+                null
             }
         }
+    }
+
+    suspend fun incrementarEpisodio(idMidia: Int) = withContext(Dispatchers.IO) {
+        incrementarEpisodioComLimite(idMidia)
     }
 
     suspend fun atualizarProgressoEpisodio(idMidia: Int, temporada: Int, episodio: Int) = withContext(Dispatchers.IO) {

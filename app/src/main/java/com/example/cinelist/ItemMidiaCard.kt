@@ -209,19 +209,30 @@ private fun ConteudoItemMidiaCard(
                     )
             )
 
+            val midiaAindaNaoLancada = remember(midia.dataLancamento) {
+                LancamentoMidiaHelper.ehDataFutura(midia.dataLancamento)
+            }
+            val dataEstreiaFormatada = remember(midia.dataLancamento) {
+                LancamentoMidiaHelper.formatarDataEstreia(midia.dataLancamento)
+            }
+
             // 🚀 MENU ELEGANTE NO TOPO DO CARTÃO (Para concluir/excluir via Toque Longo)
             DropdownMenu(
                 expanded = mostrarOpcoes,
                 onDismissRequest = { mostrarOpcoes = false },
                 modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
-                if (onAlternarStatusConcluido != null && !ehPendente && !ehRecusado) {
+                val podeExibirConcluir = onAlternarStatusConcluido != null &&
+                    !ehPendente &&
+                    !ehRecusado &&
+                    (!midiaAindaNaoLancada || statusEnum == StatusMidia.CONCLUIDO)
+                if (podeExibirConcluir) {
                     val isConcluido = statusEnum == StatusMidia.CONCLUIDO
                     DropdownMenuItem(
                         text = { Text(if (isConcluido) "Reabrir Título".t() else "Marcar como Concluído".t(), fontWeight = FontWeight.Bold) },
                         onClick = {
                             mostrarOpcoes = false
-                            onAlternarStatusConcluido.invoke()
+                            onAlternarStatusConcluido?.invoke()
                         },
                         leadingIcon = {
                             Icon(
@@ -534,6 +545,18 @@ private fun ConteudoItemMidiaCard(
                         overflow = TextOverflow.Ellipsis
                     )
 
+                    if (!dataEstreiaFormatada.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (midiaAindaNaoLancada) "🗓️ ${"Estreia:".t()} $dataEstreiaFormatada" else "📅 $dataEstreiaFormatada",
+                            color = if (midiaAindaNaoLancada) Color(0xFFFFB74D) else MaterialTheme.colorScheme.secondary.copy(alpha = 0.85f),
+                            fontSize = 10.sp,
+                            fontWeight = if (midiaAindaNaoLancada) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
                     if (midia.isCasal && midia.adicionadoPor.isNotBlank()) {
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
@@ -774,13 +797,17 @@ private fun ItemMidiaCardHorizontalComSwipe(
         )
 
         val statusEnum = midia.obterStatusEnum()
+        val podeConcluirSwipe = onAlternarStatusConcluido != null &&
+            midia.status != "Pendente" &&
+            midia.status != "Recusado" &&
+            (!LancamentoMidiaHelper.ehDataFutura(midia.dataLancamento) || statusEnum == StatusMidia.CONCLUIDO)
 
         SwipeToDismissBox(
             state = dismissState,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(4.dp),
-            enableDismissFromStartToEnd = onAlternarStatusConcluido != null && midia.status != "Pendente" && midia.status != "Recusado",
+            enableDismissFromStartToEnd = podeConcluirSwipe,
             enableDismissFromEndToStart = onDeletar != null,
             backgroundContent = {
                 val direcao = dismissState.dismissDirection
@@ -1136,7 +1163,19 @@ private fun ConteudoItemMidiaCardHorizontal(
                                     fontSize = 11.sp
                                 )
                             }
-                        }                        
+                        }
+                        val dataEstreiaH = remember(midia.dataLancamento) { LancamentoMidiaHelper.formatarDataEstreia(midia.dataLancamento) }
+                        val naoLancadaH = remember(midia.dataLancamento) { LancamentoMidiaHelper.ehDataFutura(midia.dataLancamento) }
+                        if (!dataEstreiaH.isNullOrBlank()) {
+                            Text(
+                                text = if (naoLancadaH) "🗓️ ${"Estreia:".t()} $dataEstreiaH" else "📅 $dataEstreiaH",
+                                color = if (naoLancadaH) Color(0xFFFFB74D) else MaterialTheme.colorScheme.secondary.copy(alpha = 0.85f),
+                                fontSize = 10.sp,
+                                fontWeight = if (naoLancadaH) FontWeight.Bold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         if (midia.isCasal && midia.adicionadoPor.isNotBlank()) {
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(

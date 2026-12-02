@@ -115,6 +115,7 @@ data class TmdbDetalhesEstendidos(
             statusSerieApi.equals("Canceled", ignoreCase = true) -> "⚠️ Esta série foi cancelada"
             statusSerieApi.equals("Ended", ignoreCase = true) -> "✅ Série finalizada (Todas temporadas disponíveis)"
             statusSerieApi.equals("Returning Series", ignoreCase = true) -> "📺 Em exibição (Novas temporadas em produção)"
+            LancamentoMidiaHelper.ehStatusNaoLancadoApi(statusSerieApi) -> "🗓️ Em breve (Ainda não lançado)"
             else -> ""
         }
     val generoTexto: String
@@ -331,7 +332,8 @@ data class TmdbEpisodioItem(
     @SerializedName("overview") val sinopse: String = "",
     @SerializedName("still_path") val caminhoImagem: String? = null,
     @SerializedName("vote_average") val avaliacao: Double = 0.0,
-    @SerializedName("runtime") val duracaoMinutos: Int? = null
+    @SerializedName("runtime") val duracaoMinutos: Int? = null,
+    @SerializedName("air_date") val dataExibicao: String? = null
 ) {
     val urlImagemHorizontal: String
         get() = if (!caminhoImagem.isNullOrBlank()) "https://image.tmdb.org/t/p/w300$caminhoImagem" else ""

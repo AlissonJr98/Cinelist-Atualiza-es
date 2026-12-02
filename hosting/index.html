@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CineList — Abrir no Aplicativo</title>
+  <meta name="theme-color" content="#060913" />
+  <meta property="og:title" content="CineList — Diário de Cinema e Séries" />
+  <meta property="og:description" content="Toque para abrir este filme ou série direto no aplicativo CineList." />
+  <meta property="og:type" content="website" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: radial-gradient(circle at top, #131c38 0%, #060913 70%);
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(0, 229, 255, 0.35);
+      border-radius: 24px;
+      padding: 32px 24px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+    .badge {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(0, 229, 255, 0.14);
+      border: 1px solid rgba(0, 229, 255, 0.45);
+      color: #00e5ff;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      margin-bottom: 18px;
+    }
+    h1 {
+      font-size: 24px;
+      margin-bottom: 10px;
+      font-weight: 800;
+    }
+    p {
+      font-size: 14px;
+      line-height: 1.5;
+      color: #94a3b8;
+      margin-bottom: 24px;
+    }
+    .btn {
+      display: block;
+      width: 100%;
+      padding: 15px 18px;
+      border-radius: 14px;
+      font-size: 15px;
+      font-weight: 700;
+      text-decoration: none;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary {
+      background: linear-gradient(90deg, #00e5ff, #7c4dff);
+      color: #060913;
+      margin-bottom: 12px;
+    }
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #f8fafc;
+    }
+    .hint {
+      margin-top: 18px;
+      font-size: 12px;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="badge">CINELIST 🎬</div>
+    <h1 id="titulo">Abrindo no CineList...</h1>
+    <p id="descricao">
+      Se você já tem o aplicativo CineList instalado no seu celular, ele será aberto automaticamente nesta mídia.
+    </p>
+    <a id="btnAbrirApp" class="btn btn-primary" href="#">🍿 Abrir no App CineList</a>
+    <a id="btnBaixarApk" class="btn btn-secondary" href="https://raw.githubusercontent.com/AlissonJr98/Cinelist-Atualiza-es/main/atualizacao/cinelist.apk">
+      ⬇️ Baixar CineList (Android APK)
+    </a>
+    <p class="hint">
+      Ainda não tem o app? Baixe o APK oficial acima para acompanhar filmes, séries e listas compartilhadas.
+    </p>
+  </main>
+
+  <script>
+    (function () {
+      var apkUrl = "https://raw.githubusercontent.com/AlissonJr98/Cinelist-Atualiza-es/main/atualizacao/cinelist.apk";
+      var path = window.location.pathname || "/";
+      var params = new URLSearchParams(window.location.search);
+
+      var id = params.get("id");
+      var tipo = params.get("tipo") || params.get("type");
+
+      if (!id) {
+        var match = path.match(/\/(?:midia|detalhes)\/(\d+)(?:\/([^\/]+))?/i);
+        if (match) {
+          id = match[1];
+          tipo = match[2] || "filme";
+        }
+      }
+
+      var idNum = parseInt(id, 10);
+      var tipoNorm = (tipo && /serie|série|tv|anime|novela|dorama/i.test(tipo)) ? "Serie" : "Filme";
+
+      var btnAbrir = document.getElementById("btnAbrirApp");
+      var tituloEl = document.getElementById("titulo");
+
+      if (!isNaN(idNum) && idNum > 0) {
+        var fallbackEncoded = encodeURIComponent(apkUrl);
+        var intentUrl = "intent://detalhes/" + idNum + "/" + tipoNorm +
+          "#Intent;scheme=cinelist;package=com.example.cinelist;S.browser_fallback_url=" +
+          fallbackEncoded + ";end";
+
+        var customSchemeUrl = "cinelist://detalhes/" + idNum + "/" + tipoNorm;
+        var isAndroid = /Android/i.test(navigator.userAgent || "");
+
+        btnAbrir.href = isAndroid ? intentUrl : customSchemeUrl;
+        tituloEl.textContent = tipoNorm === "Serie" ? "Abrindo Série no CineList..." : "Abrindo Filme no CineList...";
+
+        if (isAndroid) {
+          setTimeout(function () {
+            window.location.href = intentUrl;
+          }, 250);
+        }
+      } else {
+        btnAbrir.href = "intent://detalhes/0/Filme#Intent;scheme=cinelist;package=com.example.cinelist;S.browser_fallback_url=" + encodeURIComponent(apkUrl) + ";end";
+        tituloEl.textContent = "CineList — Diário de Cinema";
+      }
+    })();
+  </script>
+</body>
+</html>

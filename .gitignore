@@ -30,3 +30,6 @@ app/cinelist-key.jks
 # Permitir a pasta de atualizacao com o APK
 !atualizacao/
 !atualizacao/**
+
+# Firebase CLI cache
+.firebase/

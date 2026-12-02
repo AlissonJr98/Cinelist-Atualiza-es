@@ -82,6 +82,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:label="@string/app_name"
             android:supportsPictureInPicture="true"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
@@ -89,6 +90,34 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Deep Link direto pelo esquema cinelist:// (Widget e redirecionamento web) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="cinelist" android:host="detalhes" />
+                <data android:scheme="cinelist" android:host="midia" />
+            </intent-filter>
+
+            <!-- Android App Links verificados (WhatsApp e links HTTPS diretos para a mídia) -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="cinelist-b88e7.web.app"
+                    android:pathPrefix="/midia" />
+                <data
+                    android:scheme="https"
+                    android:host="cinelist-b88e7.web.app"
+                    android:pathPrefix="/detalhes" />
+                <data
+                    android:scheme="https"
+                    android:host="cinelist-b88e7.firebaseapp.com"
+                    android:pathPrefix="/midia" />
             </intent-filter>
         </activity>
 

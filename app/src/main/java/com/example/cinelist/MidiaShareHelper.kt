@@ -31,6 +31,7 @@ data class DadosCompartilhamentoMidia(
     val titulo: String,
     val tituloOriginal: String = "",
     val tipo: String = "Filme",
+    val ehSerie: Boolean? = null,
     val ano: String = "",
     val generos: String = "",
     val nota: Int = 0,
@@ -105,7 +106,12 @@ object MidiaShareHelper {
             sb.append("\n📝 $sinopseCurta\n")
         }
 
-        sb.append("\n🍿 ${"Acompanhado pelo app CineList 🎬".t()}\nhttps://github.com/AlissonJr98/Cinelist-Atualiza-es")
+        val linkMidia = DeepLinkHelper.gerarUrlMidia(
+            idTmdb = dados.idTmdb,
+            tipo = dados.tipo,
+            ehSerieExplicito = dados.ehSerie
+        )
+        sb.append("\n🍿 ${"Abrir no app CineList 🎬".t()}\n$linkMidia")
         return sb.toString()
     }
 

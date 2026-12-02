@@ -179,6 +179,16 @@ class MainActivity : ComponentActivity() {
 
     // Modo PiP gerenciado em PipHelper
 
+    private val deepLinkPendenteState = mutableStateOf<DeepLinkMidia?>(null)
+
+    private fun processarDeepLinkIntent(intent: android.content.Intent?) {
+        val midia = DeepLinkHelper.extrairMidiaDeUri(intent?.data)
+        if (midia != null) {
+            deepLinkPendenteState.value = midia
+            intent?.data = null
+        }
+    }
+
     override fun onPictureInPictureModeChanged(
         isInPictureInPictureMode: Boolean,
         newConfig: android.content.res.Configuration
@@ -190,6 +200,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        processarDeepLinkIntent(intent)
     }
 
 override fun attachBaseContext(newBase: Context) {
@@ -208,6 +219,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         savedInstanceState
     }
     super.onCreate(estadoParaRestaurar)
+    processarDeepLinkIntent(intent)
     IdiomaAppManager.inicializar(this)
 
     try {
@@ -302,7 +314,10 @@ color = MaterialTheme.colorScheme.background
 
 ) {
 
-ConfiguracaoNavegacao()
+ConfiguracaoNavegacao(
+    deepLinkPendente = deepLinkPendenteState.value,
+    onDeepLinkConsumido = { deepLinkPendenteState.value = null }
+)
 
 }
 
@@ -316,7 +331,10 @@ ConfiguracaoNavegacao()
 
 @Composable
 
-fun ConfiguracaoNavegacao() {
+fun ConfiguracaoNavegacao(
+    deepLinkPendente: DeepLinkMidia? = null,
+    onDeepLinkConsumido: () -> Unit = {}
+) {
 
 val navController = rememberNavController()
 
@@ -353,6 +371,24 @@ val usuarioLogado = remember {
 val rotaInicial = "splash"
 
 val viewModel: MidiaViewModel = hiltViewModel()
+
+// 🔗 Deep link recebido com o app já aberto (onNewIntent / singleTop)
+LaunchedEffect(deepLinkPendente) {
+    val dl = deepLinkPendente ?: return@LaunchedEffect
+    val rotaAtual = navController.currentBackStackEntry?.destination?.route
+    val estaEmTelaAutenticada = rotaAtual != null &&
+        rotaAtual != "splash" &&
+        rotaAtual != "login" &&
+        rotaAtual != "cadastro" &&
+        rotaAtual != "abertura" &&
+        rotaAtual != "onboarding"
+    if (estaEmTelaAutenticada) {
+        onDeepLinkConsumido()
+        navController.navigate("detalhes/${dl.id}/${dl.tipo}") {
+            launchSingleTop = true
+        }
+    }
+}
 
 val casalIdAtivoGlobal by viewModel.casalIdAtivo.collectAsState()
 
@@ -737,6 +773,13 @@ onSplashConcluida = {
         navController.navigate(destinoFinal) {
             popUpTo("splash") { inclusive = true }
         }
+        val dl = deepLinkPendente
+        if (logado && dl != null) {
+            onDeepLinkConsumido()
+            navController.navigate("detalhes/${dl.id}/${dl.tipo}") {
+                launchSingleTop = true
+            }
+        }
     }
 
     if (user != null && !user.isEmailVerified) {
@@ -783,6 +826,13 @@ composable("login") {
     TelaLogin(
         onLoginSucesso = {
             navController.navigate("home") { popUpTo("login") { inclusive = true } }
+            val dl = deepLinkPendente
+            if (dl != null) {
+                onDeepLinkConsumido()
+                navController.navigate("detalhes/${dl.id}/${dl.tipo}") {
+                    launchSingleTop = true
+                }
+            }
         },
         onNavegarParaCadastro = { navController.navigate("cadastro") },
         onNavegarParaAbertura = { navController.navigate("abertura") }
