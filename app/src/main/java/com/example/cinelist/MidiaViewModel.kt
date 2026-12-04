@@ -2684,6 +2684,21 @@ fun definirProgressoEpisodio(idMidia: Int, temporada: Int, episodio: Int) {
     }
 }
 
+private var sincronizacaoMetadadosExecutada = false
+
+fun sincronizarMetadadosLista(silencioso: Boolean = true, onConcluido: ((Int) -> Unit)? = null) {
+    if (silencioso && sincronizacaoMetadadosExecutada) {
+        onConcluido?.invoke(0)
+        return
+    }
+    sincronizacaoMetadadosExecutada = true
+    viewModelScope.launch {
+        val limite = if (silencioso) 20 else 60
+        val atualizadas = repository.sincronizarMetadadosFaltantes(limitePorLote = limite)
+        onConcluido?.invoke(atualizadas)
+    }
+}
+
 fun sincronizarNuvemManual(onResultado: (Int) -> Unit) { viewModelScope.launch { onResultado(repository.restaurarDoFirestore()) } }
 
 fun fazerBackupCompletoNuvem(onResultado: (Boolean) -> Unit) { viewModelScope.launch { onResultado(repository.backupCompletoParaFirestore()) } }

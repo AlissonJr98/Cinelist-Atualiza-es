@@ -430,6 +430,8 @@ private fun ConteudoItemMidiaCard(
                                 color = Color(0xEE000000)
                             ) {
                                 Column(modifier = Modifier.fillMaxWidth()) {
+                                    val totaisTemporadasCache by TemporadaInfoCache.totaisPorTemporada.collectAsState()
+                                    val totalRealTemp = totaisTemporadasCache[midia.idTmdb to midia.temporadaAtual.coerceAtLeast(1)]
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -437,11 +439,19 @@ private fun ConteudoItemMidiaCard(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
+                                        val textoProgressoEp = if (totalRealTemp != null && totalRealTemp > 0) {
+                                            "T${midia.temporadaAtual} • Ep. ${midia.episodioAtual}/$totalRealTemp"
+                                        } else {
+                                            formatarTemporadaEpisodio(midia.temporadaAtual, midia.episodioAtual)
+                                        }
                                         Text(
-                                            text = formatarTemporadaEpisodio(midia.temporadaAtual, midia.episodioAtual),
+                                            text = textoProgressoEp,
                                             color = Color(0xFFFFD700),
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
                                         )
 
                                         Button(
@@ -478,8 +488,14 @@ private fun ConteudoItemMidiaCard(
                                         }
                                     }
 
-                                    // Barra de progresso visual da temporada
-                                    val progressoEstimado = if (midia.episodioAtual > 0) ((midia.episodioAtual % 24).toFloat() / 24f).coerceIn(0.06f, 1f) else 0.06f
+                                    // Barra de progresso visual da temporada (real via cache TMDB, fallback proporcional seguro)
+                                    val progressoTemporada = when {
+                                        totalRealTemp != null && totalRealTemp > 0 ->
+                                            (midia.episodioAtual.toFloat() / totalRealTemp.toFloat()).coerceIn(0.05f, 1f)
+                                        midia.episodioAtual > 0 ->
+                                            ((midia.episodioAtual.coerceAtMost(24)).toFloat() / 24f).coerceIn(0.06f, 1f)
+                                        else -> 0.06f
+                                    }
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -488,7 +504,7 @@ private fun ConteudoItemMidiaCard(
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .fillMaxWidth(progressoEstimado)
+                                                .fillMaxWidth(progressoTemporada)
                                                 .fillMaxHeight()
                                                 .background(Brush.horizontalGradient(listOf(Color(0xFF10B981), Color(0xFF00E5FF))))
                                         )

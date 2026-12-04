@@ -1150,6 +1150,42 @@ fun BottomSheetConfiguracoesFuturista(
                         Text("Importar CSV".t(), fontSize = 11.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
+
+                // Sincronizar datas de estreia, durações e progresso real de mídias antigas
+                var sincronizandoMetadados by remember { mutableStateOf(false) }
+                OutlinedButton(
+                    onClick = {
+                        if (sincronizandoMetadados) return@OutlinedButton
+                        sincronizandoMetadados = true
+                        viewModel.sincronizarMetadadosLista(silencioso = false) { qtd ->
+                            sincronizandoMetadados = false
+                            val msg = if (qtd > 0) {
+                                "✅ $qtd ${"título(s) atualizados com datas de estreia e durações!".t()}"
+                            } else {
+                                "✅ ${"Todos os títulos já estão atualizados!".t()}"
+                            }
+                            Toast.makeText(contexto, msg, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    enabled = !sincronizandoMetadados,
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 42.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, Color(0xFF00E5FF).copy(alpha = 0.45f))
+                ) {
+                    if (sincronizandoMetadados) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(15.dp),
+                            strokeWidth = 2.dp,
+                            color = Color(0xFF00E5FF)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Atualizando datas e durações...".t(), fontSize = 11.sp, color = Color(0xFF00E5FF), fontWeight = FontWeight.Bold)
+                    } else {
+                        Icon(Icons.Default.Refresh, contentDescription = null, tint = Color(0xFF00E5FF), modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("ATUALIZAR DATAS E DURAÇÕES DA LISTA".t(), fontSize = 11.sp, color = Color(0xFF00E5FF), fontWeight = FontWeight.Bold)
+                    }
+                }
             }
 
             // ========================================================

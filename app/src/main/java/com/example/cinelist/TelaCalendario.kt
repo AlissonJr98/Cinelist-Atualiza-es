@@ -33,6 +33,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.*
@@ -63,77 +66,103 @@ fun TelaCalendario(
 
     LaunchedEffect(listaDeMidias) {
         carregando = true
-        val formatoApi = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
         val listaTemporaria = mutableListOf<ItemCalendario>()
         val hojeMillis = System.currentTimeMillis() - 86400000L // Permite estreias de hoje
 
         withContext(Dispatchers.IO) {
-            // 1. Processa Séries em "Assistindo"
-            val seriesAssistindo = listaDeMidias.filter { midia ->
-                midia.status.equals("Assistindo", ignoreCase = true) &&
-                        !midia.tipo.equals("Filme", ignoreCase = true) &&
-                        midia.idTmdb > 0
+            fun parseDataMillisSeguro(dataIso: String?): Long {
+                val limpa = LancamentoMidiaHelper.extrairDataIsoLimpa(dataIso) ?: return 0L
+                return runCatching {
+                    SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }.parse(limpa)?.time ?: 0L
+                }.getOrDefault(0L)
             }
 
-            for (serie in seriesAssistindo) {
-                try {
-                    val detalhes = RetrofitClient.apiService.obterDetalhesSerieOuAnime(serie.idTmdb)
-                    val proximoEp = detalhes.proximoEpisodio
+            // 1. Processa Séries em "Assistindo" e "Quero Assistir" EM PARALELO
+            val seriesMonitoradas = listaDeMidias.filter { midia ->
+                val statusEnum = midia.obterStatusEnum()
+                (statusEnum == StatusMidia.ASSISTINDO || statusEnum == StatusMidia.QUERO_ASSISTIR) &&
+                    !midia.tipo.equals("Filme", ignoreCase = true) &&
+                    midia.idTmdb > 0
+            }.distinctBy { it.idTmdb }.take(30)
 
-                    if (proximoEp != null && !proximoEp.dataExibicao.isNullOrBlank()) {
-                        val dataParseada = formatoApi.parse(proximoEp.dataExibicao)
-                        val millis = dataParseada?.time ?: 0L
-
-                        listaTemporaria.add(
-                            ItemCalendario(
-                                serieTitulo = serie.titulo,
-                                capaUrl = serie.imagemCapa,
-                                numeroTemporada = proximoEp.numeroTemporada,
-                                numeroEpisodio = proximoEp.numeroEpisodio,
-                                nomeEpisodio = proximoEp.nome,
-                                dataExibicaoStr = proximoEp.dataExibicao,
-                                dataExibicaoMillis = millis,
-                                idTmdb = serie.idTmdb,
-                                tipoItem = "SERIE"
+            val resultadosSeries = coroutineScope {
+                seriesMonitoradas.map { serie ->
+                    async(Dispatchers.IO) {
+                        runCatching {
+                            val detalhes = RetrofitClient.apiService.obterDetalhesSerieOuAnime(
+                                idSerie = serie.idTmdb,
+                                idioma = RetrofitClient.idiomaAtual
                             )
-                        )
+                            TemporadaInfoCache.registrarDetalhesSerie(serie.idTmdb, detalhes)
+                            val proximoEp = detalhes.proximoEpisodio
+
+                            if (proximoEp != null && !proximoEp.dataExibicao.isNullOrBlank()) {
+                                val millis = parseDataMillisSeguro(proximoEp.dataExibicao)
+                                if (millis > 0L) {
+                                    return@runCatching ItemCalendario(
+                                        serieTitulo = serie.titulo,
+                                        capaUrl = serie.imagemCapa,
+                                        numeroTemporada = proximoEp.numeroTemporada,
+                                        numeroEpisodio = proximoEp.numeroEpisodio,
+                                        nomeEpisodio = proximoEp.nome,
+                                        dataExibicaoStr = proximoEp.dataExibicao,
+                                        dataExibicaoMillis = millis,
+                                        idTmdb = serie.idTmdb,
+                                        tipoItem = "SERIE"
+                                    )
+                                }
+                            }
+
+                            // Fallback: série futura (ex: em "Quero Assistir" que ainda vai estrear)
+                            val dataEstreia = detalhes.dataLancamento?.takeIf { it.isNotBlank() } ?: serie.dataLancamento
+                            val millisEstreia = parseDataMillisSeguro(dataEstreia)
+                            if (millisEstreia >= hojeMillis) {
+                                ItemCalendario(
+                                    serieTitulo = serie.titulo,
+                                    capaUrl = serie.imagemCapa,
+                                    numeroTemporada = 1,
+                                    numeroEpisodio = 1,
+                                    nomeEpisodio = "Estreia da Série".t(),
+                                    dataExibicaoStr = dataEstreia,
+                                    dataExibicaoMillis = millisEstreia,
+                                    idTmdb = serie.idTmdb,
+                                    tipoItem = "SERIE"
+                                )
+                            } else {
+                                null
+                            }
+                        }.getOrNull()
                     }
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
+                }.awaitAll().filterNotNull()
             }
+
+            listaTemporaria.addAll(resultadosSeries)
 
             // 2. Processa Filmes em "Quero Assistir" / "Descobrir" com data de lançamento futura ou recente
             val filmesPlanejados = listaDeMidias.filter { midia ->
                 midia.tipo.equals("Filme", ignoreCase = true) &&
-                        midia.obterStatusEnum() != StatusMidia.CONCLUIDO &&
-                        midia.dataLancamento.isNotBlank() &&
-                        midia.idTmdb > 0
-            }
+                    midia.obterStatusEnum() != StatusMidia.CONCLUIDO &&
+                    midia.dataLancamento.isNotBlank() &&
+                    midia.idTmdb > 0
+            }.distinctBy { it.idTmdb }
 
             for (filme in filmesPlanejados) {
-                try {
-                    val dataParseada = formatoApi.parse(filme.dataLancamento)
-                    val millis = dataParseada?.time ?: 0L
-
-                    // Inclui se a data for futura ou dos últimos 30 dias
-                    if (millis >= (hojeMillis - 2592000000L)) {
-                        listaTemporaria.add(
-                            ItemCalendario(
-                                serieTitulo = filme.titulo,
-                                capaUrl = filme.imagemCapa,
-                                numeroTemporada = 0,
-                                numeroEpisodio = 0,
-                                nomeEpisodio = "Estreia Oficial nos Cinemas / Streaming",
-                                dataExibicaoStr = filme.dataLancamento,
-                                dataExibicaoMillis = millis,
-                                idTmdb = filme.idTmdb,
-                                tipoItem = "FILME"
-                            )
+                val millis = parseDataMillisSeguro(filme.dataLancamento)
+                // Inclui se a data for futura ou dos últimos 30 dias
+                if (millis >= (hojeMillis - 2592000000L)) {
+                    listaTemporaria.add(
+                        ItemCalendario(
+                            serieTitulo = filme.titulo,
+                            capaUrl = filme.imagemCapa,
+                            numeroTemporada = 0,
+                            numeroEpisodio = 0,
+                            nomeEpisodio = "Estreia Oficial nos Cinemas / Streaming",
+                            dataExibicaoStr = filme.dataLancamento,
+                            dataExibicaoMillis = millis,
+                            idTmdb = filme.idTmdb,
+                            tipoItem = "FILME"
                         )
-                    }
-                } catch (e: Exception) {
-                    e.printStackTrace()
+                    )
                 }
             }
         }

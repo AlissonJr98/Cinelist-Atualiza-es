@@ -434,6 +434,9 @@ fun TelaDetalhes(
         val d = detalhesApi
         if (d != null && d.id > 0 && d.titulo.isNotBlank()) {
             MidiaLocalizationManager.salvarNoCache(d.id, d.titulo, d.caminhoPoster.orEmpty())
+            if (ehSerieOuAnime) {
+                TemporadaInfoCache.registrarDetalhesSerie(d.id, d)
+            }
 
             // Sincroniza automaticamente alterações com dados atualizados da API TMDB (inclusive data de estreia)
             val atual = midiaSalva
@@ -2712,19 +2715,19 @@ fun TelaDetalhes(
                                             val percentualTemporada = (epsAssistidosNestaTemporada.toFloat() / totalEpsNestaTemporada).coerceIn(0f, 1f)
 
                                             Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                val infoTemporadaAtiva = detalhesApi?.temporadas?.firstOrNull { it.numeroTemporada == abaTemporadaVisualizada }
+                                                val temporadaAtualJaLancada = remember(detalhesApi, infoTemporadaAtiva, episodiosTmdb) {
+                                                    LancamentoMidiaHelper.temporadaJaLancada(
+                                                        detalhesApi = detalhesApi,
+                                                        temporada = infoTemporadaAtiva,
+                                                        episodiosTemporada = episodiosTmdb
+                                                    )
+                                                }
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
                                                     horizontalArrangement = Arrangement.SpaceBetween,
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
-                                                    val infoTemporadaAtiva = detalhesApi?.temporadas?.firstOrNull { it.numeroTemporada == abaTemporadaVisualizada }
-                                                    val temporadaAtualJaLancada = remember(detalhesApi, infoTemporadaAtiva, episodiosTmdb) {
-                                                        LancamentoMidiaHelper.temporadaJaLancada(
-                                                            detalhesApi = detalhesApi,
-                                                            temporada = infoTemporadaAtiva,
-                                                            episodiosTemporada = episodiosTmdb
-                                                        )
-                                                    }
                                                     val dataEstreiaTempTexto = remember(infoTemporadaAtiva?.dataExibicao, statusLancamentoApi.dataFormatada) {
                                                         LancamentoMidiaHelper.formatarDataEstreia(infoTemporadaAtiva?.dataExibicao)
                                                             ?: statusLancamentoApi.dataFormatada
@@ -2904,6 +2907,62 @@ fun TelaDetalhes(
                                                     color = Color(0xFF00E5FF),
                                                     trackColor = MaterialTheme.colorScheme.surfaceVariant
                                                 )
+
+                                                // ⏱️ Calculadora de Maratona ("Quanto tempo falta para terminar?")
+                                                val resumoMaratona = remember(
+                                                    detalhesApi,
+                                                    abaTemporadaVisualizada,
+                                                    epsAssistidosNestaTemporada,
+                                                    totalEpsNestaTemporada,
+                                                    duracaoPadraoMin,
+                                                    temporadaAtualJaLancada
+                                                ) {
+                                                    if (!temporadaAtualJaLancada) null
+                                                    else MaratonaCalculator.calcular(
+                                                        detalhesApi = detalhesApi,
+                                                        temporadaAtual = abaTemporadaVisualizada,
+                                                        episodioAtual = epsAssistidosNestaTemporada,
+                                                        totalEpisodiosTemporadaAtual = totalEpsNestaTemporada,
+                                                        duracaoMediaEpMin = duracaoPadraoMin
+                                                    )
+                                                }
+
+                                                if (resumoMaratona != null) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = Color(0xFF00E5FF).copy(alpha = 0.09f),
+                                                        border = BorderStroke(0.8.dp, Color(0xFF00E5FF).copy(alpha = 0.35f)),
+                                                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                                                    ) {
+                                                        Column(
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                        ) {
+                                                            val tempoTempTxt = MaratonaCalculator.formatarTempoHorasMinutos(resumoMaratona.minutosRestantesTemporada)
+                                                            val tempoSerieTxt = MaratonaCalculator.formatarTempoHorasMinutos(resumoMaratona.minutosRestantesSerie)
+                                                            Text(
+                                                                text = if (resumoMaratona.episodiosRestantesTemporada > 0) {
+                                                                    "⏱️ ${"Faltam".t()} ${resumoMaratona.episodiosRestantesTemporada} ${"eps na T$abaTemporadaVisualizada".t()} (~$tempoTempTxt)"
+                                                                } else {
+                                                                    "⏱️ ${"Temporada concluída!".t()}"
+                                                                },
+                                                                fontSize = 11.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = Color(0xFF00E5FF)
+                                                            )
+                                                            val detalheSerie = if (resumoMaratona.episodiosRestantesSerie > resumoMaratona.episodiosRestantesTemporada) {
+                                                                "Série completa: ${resumoMaratona.episodiosRestantesSerie} eps (~$tempoSerieTxt) • 2 eps/dia = ${resumoMaratona.diasEmDoisEpsPorDia} dias"
+                                                            } else {
+                                                                "Ritmo de 2 eps/dia: termina em ${resumoMaratona.diasEmDoisEpsPorDia} dia(s) 🍿"
+                                                            }
+                                                            Text(
+                                                                text = detalheSerie,
+                                                                fontSize = 10.sp,
+                                                                color = MaterialTheme.colorScheme.secondary
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                             }
                                             // Gráfico Curva de Avaliação de Episódios (Estilo IMDb)
                                             GraficoCurvaEpisodios(

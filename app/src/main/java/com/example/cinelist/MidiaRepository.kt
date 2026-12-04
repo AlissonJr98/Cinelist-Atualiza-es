@@ -396,8 +396,62 @@ class MidiaRepository @Inject constructor(
         }.getOrNull()
         if (detalhes != null) {
             cacheDetalhesSerieTmdb[idTmdb] = agora to detalhes
+            TemporadaInfoCache.registrarDetalhesSerie(idTmdb, detalhes)
         }
         return detalhes
+    }
+
+    /**
+     * Sincroniza automaticamente data de estreia, duração real e total de episódios das temporadas
+     * para mídias salvas em versões anteriores que ficaram com esses campos vazios no banco local.
+     */
+    suspend fun sincronizarMetadadosFaltantes(limitePorLote: Int = 25): Int = withContext(Dispatchers.IO) {
+        if (!RetrofitClient.tokenConfigurado) return@withContext 0
+        var totalAtualizadas = 0
+        try {
+            val todas = (midiaDao.buscarTodasAsMidias().firstOrNull().orEmpty() + midiaDao.buscarMidiasCasal().firstOrNull().orEmpty())
+                .distinctBy { it.id }
+
+            val pendentes = todas.filter { midia ->
+                midia.idTmdb > 0 && (
+                    midia.dataLancamento.isBlank() ||
+                        midia.duracaoTotal <= 0 ||
+                        (midia.ehSerieOuAnime &&
+                            midia.obterStatusEnum() == StatusMidia.ASSISTINDO &&
+                            TemporadaInfoCache.obterTotalEpisodios(midia.idTmdb, midia.temporadaAtual.coerceAtLeast(1)) == null)
+                    )
+            }.take(limitePorLote)
+
+            for (midia in pendentes) {
+                runCatching {
+                    val detalhes = if (midia.ehSerieOuAnime) {
+                        obterDetalhesSerieComCache(midia.idTmdb)
+                    } else {
+                        RetrofitClient.apiService.obterDetalhesFilme(
+                            idFilme = midia.idTmdb,
+                            idioma = RetrofitClient.idiomaAtual
+                        )
+                    } ?: return@runCatching
+
+                    val novaData = detalhes.dataLancamento?.takeIf { it.isNotBlank() } ?: midia.dataLancamento
+                    val novaDuracao = detalhes.duracaoMinutos.takeIf { it > 0 } ?: midia.duracaoTotal
+
+                    if (novaData != midia.dataLancamento || novaDuracao != midia.duracaoTotal) {
+                        val atualizada = midia.copy(
+                            dataLancamento = novaData,
+                            duracaoTotal = novaDuracao
+                        )
+                        midiaDao.atualizarMidia(atualizada)
+                        sincronizarItemIndividualFirestore(atualizada)
+                        totalAtualizadas++
+                    }
+                }
+                kotlinx.coroutines.delay(120L)
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        totalAtualizadas
     }
 
     suspend fun incrementarEpisodioComLimite(idMidia: Int): ResultadoAvancoEpisodio? = withContext(Dispatchers.IO) {

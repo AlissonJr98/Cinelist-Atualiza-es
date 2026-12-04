@@ -546,6 +546,44 @@ fun TelaPrincipal(
         }
     }
 
+    val mostrarSucessoComDesfazer: (String, () -> Unit) -> Unit = { mensagem, onDesfazer ->
+        snackbarJob?.cancel()
+        snackbarJob = coroutineScope.launch {
+            try {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                val res = snackbarHostState.showSnackbar(
+                    message = mensagem,
+                    actionLabel = "DESFAZER".t(),
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Long
+                )
+                if (res == SnackbarResult.ActionPerformed) {
+                    onDesfazer()
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
+    // 📡 Monitor reativo de conectividade (Modo Offline + recarga automática ao reconectar)
+    val estaOnline by NetworkMonitor.rememberEstadoOnline()
+    var estavaOffline by remember { mutableStateOf(false) }
+    LaunchedEffect(estaOnline) {
+        if (!estaOnline) {
+            estavaOffline = true
+        } else if (estavaOffline) {
+            estavaOffline = false
+            viewModel.carregarCarrosseisDescobrir(forcar = true)
+            mostrarSucesso("Conexão restabelecida! Catálogo atualizado 📡".t())
+        }
+    }
+
+    // 🔄 Sincronização silenciosa de datas de estreia, durações e progresso real de séries
+    LaunchedEffect(Unit) {
+        if (estaOnline) {
+            viewModel.sincronizarMetadadosLista(silencioso = true)
+        }
+    }
+
     val mostrarErro: (String) -> Unit = { mensagem ->
         snackbarJob?.cancel()
         snackbarJob = coroutineScope.launch {
@@ -829,8 +867,12 @@ fun TelaPrincipal(
                 Button(
                     onClick = {
                         midiaParaExcluir?.let { m ->
+                            val backupExcluida = m.copy(id = 0)
                             viewModel.deletar(m)
-                            mostrarSucesso("\"$titExc\" ${"removido da lista".t()}")
+                            mostrarSucessoComDesfazer("\"$titExc\" ${"removido da lista".t()}") {
+                                viewModel.inserir(backupExcluida)
+                                mostrarSucesso("\"$titExc\" ${"restaurado! ↩️".t()}")
+                            }
                         }
                         midiaParaExcluir = null
                     },
@@ -992,9 +1034,13 @@ fun TelaPrincipal(
                                 viewModel.atualizar(midiaAlvo.copy(status = StatusMidia.ASSISTINDO.valor, dataConclusao = 0L, concluidoPor = ""))
                                 mostrarSucesso("\"$titAlvo\" ${"reaberta".t()}")
                             } else {
+                                val estadoAnterior = midiaAlvo.copy()
                                 viewModel.concluirMidia(midiaAlvo) { sucesso, mensagemErro ->
                                     if (sucesso) {
-                                        mostrarSucesso("\"$titAlvo\" ${"concluída! 🎉".t()}")
+                                        mostrarSucessoComDesfazer("\"$titAlvo\" ${"concluída! 🎉".t()}") {
+                                            viewModel.atualizar(estadoAnterior)
+                                            mostrarSucesso("\"$titAlvo\" ${"restaurada! ↩️".t()}")
+                                        }
                                         if (isModoCompartilhado) {
                                             viewModel.enviarMensagemParaSala(
                                                 texto = "💬 " + "Debate Pós-Filme".t() + ": \"$titAlvo\" " + "foi concluído! O que acharam do final?".t(),
@@ -1654,6 +1700,34 @@ fun TelaPrincipal(
             modifier = Modifier.fillMaxSize().padding(paddingValues)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
+            if (!estaOnline) {
+                Surface(
+                    color = Color(0xFF78350F).copy(alpha = 0.92f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.WifiOff,
+                            contentDescription = null,
+                            tint = Color(0xFFFDE68A),
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Modo offline • Exibindo sua lista salva localmente".t(),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFFEF3C7)
+                        )
+                    }
+                }
+            }
             val cyberTabsPrincipal = remember(isModoCompartilhado, I18n.idiomaAtivo) {
                 if (isModoCompartilhado) {
                     listOf(

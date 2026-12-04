@@ -1,6 +1,6 @@
 {
-  "versaoCodigo": 143,
-  "versaoNome": "2.1.3",
-  "notas": "Correcao de bug visual nas capas de midias favoritadas quando exibidas simultaneamente em multiplos carrosseis (ex: Favoritos e Quero Assistir).",
-  "apkUrl": "https://github.com/AlissonJr98/Cinelist-Atualiza-es/releases/download/v2.1.3/CineList-v2.1.3.apk"
+  "versaoCodigo": 144,
+  "versaoNome": "2.2.0",
+  "notas": "Grande atualizacao de performance e UX: APK otimizado com R8, Calendario de Estreias paralelo com series do Quero Assistir, Modo Offline reativo com recarga automatica, barra de progresso real nos cards de series, Calculadora de Maratona nos detalhes, sincronizacao de metadados para midias antigas e botao Desfazer no Snackbar.",
+  "apkUrl": "https://raw.githubusercontent.com/AlissonJr98/Cinelist-Atualiza-es/main/atualizacao/cinelist.apk"
 }
