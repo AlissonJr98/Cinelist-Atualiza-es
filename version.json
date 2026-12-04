@@ -1,6 +1,6 @@
 {
   "versionCode": 144,
   "versionName": "2.2.0",
-  "apkUrl": "https://raw.githubusercontent.com/AlissonJr98/Cinelist-Atualiza-es/main/atualizacao/cinelist.apk",
+  "apkUrl": "https://github.com/AlissonJr98/Cinelist-Atualiza-es/releases/download/v2.2.0/CineList-v2.2.0.apk",
   "changelog": "Grande atualizacao de performance e UX: APK otimizado com R8, Calendario de Estreias paralelo com series do Quero Assistir, Modo Offline reativo com recarga automatica, barra de progresso real nos cards de series, Calculadora de Maratona nos detalhes, sincronizacao de metadados para midias antigas e botao Desfazer no Snackbar."
 }
